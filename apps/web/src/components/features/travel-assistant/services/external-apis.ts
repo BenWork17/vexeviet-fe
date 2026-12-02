@@ -1,14 +1,7 @@
-import { DAY_TIME_LIMIT_HOURS } from '../types';
-import { TRANSPORT_RATES } from '../data/city-guides';
 import type {
-  AnalysisResult,
-  DayRoutePreview,
-  DeparturePoint,
-  LocalTransportOption,
   NominatimResult,
   OSRMProfile,
   OSRMRouteResult,
-  TravelPlace,
 } from '../types';
 
 const WIKI_TITLE_ALIASES: Record<string, string> = {
@@ -173,53 +166,4 @@ export async function reverseGeocode(lat: number, lon: number): Promise<string> 
 
   const data = await res.json() as { display_name?: string };
   return data.display_name || 'Vị trí hiện tại';
-}
-
-export async function requestTripAnalysis(params: {
-  departurePoint: DeparturePoint;
-  selectedPlaces: TravelPlace[];
-  dayCount: number;
-  dayRoutePreviews: DayRoutePreview[];
-  localTransport: LocalTransportOption;
-}): Promise<AnalysisResult> {
-  const { departurePoint, selectedPlaces, dayCount, dayRoutePreviews, localTransport } = params;
-  const prompt = `
-    Bạn là một trợ lý du lịch AI chuyên nghiệp, hãy tạo một lịch trình du lịch tối ưu và phân tích chi phí cho chuyến đi.
-    Dựa trên điểm xuất phát, các địa điểm đã chọn và phương tiện di chuyển nội đô, hãy tạo một lộ trình tối ưu nhất.
-    Sau đó, phân tích chi phí cho từng chặng di chuyển và từng địa điểm tham quan/dịch vụ.
-
-    Điểm xuất phát: ${departurePoint.label} (${departurePoint.lat}, ${departurePoint.lng})
-    Các địa điểm đã chọn: ${selectedPlaces.map((p) => p.name).join(', ')}
-    Số ngày vui chơi: ${dayCount}
-    Kế hoạch hiện tại theo ngày:
-    ${dayRoutePreviews
-      .map(
-        (day) =>
-          `Ngày ${day.day}, xuất phát ${day.startTime}: ${
-            day.places.map((place) => `${place.name} (${place.durationHours} giờ)`).join(', ') ||
-            'Chưa có địa điểm'
-          }; tổng ước tính ${day.totalHours.toFixed(1)} giờ`,
-      )
-      .join('\n    ')}
-    Phương tiện di chuyển nội đô: ${localTransport.label}
-
-    Yêu cầu đầu ra JSON chính xác theo cấu trúc AnalysisResult (days, optimizedRoute, routeExplanation, totalSummary, stops, transportTips, totalDistanceKm).
-    Calculate transport costs using these rates:
-    ${Object.entries(TRANSPORT_RATES)
-      .map(([, value]) => `- ${value.label}: ${value.min}-${value.max}đ/km`)
-      .join('\n    ')}
-    Chia lịch theo đúng ${dayCount} ngày, mỗi ngày tối đa khoảng ${DAY_TIME_LIMIT_HOURS} giờ.
-  `;
-
-  const res = await fetch('/api/analyze-trip', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
-  });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Lỗi phân tích AI');
-  }
-  return data as AnalysisResult;
 }

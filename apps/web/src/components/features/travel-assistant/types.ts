@@ -1,5 +1,14 @@
 import type { ReactNode } from 'react';
-import type { Route } from '@vexeviet/types';
+import type {
+  LocalTransportId,
+  Route,
+  TravelAnalysisMeta,
+  TravelAnalysisResult,
+  TravelCostRange,
+  TravelDayAnalysis,
+  TravelPlaceCategory,
+  TravelStopAnalysis,
+} from '@vexeviet/types';
 
 export const MAX_TRIP_DAYS = 5;
 export const DAY_TIME_LIMIT_HOURS = 12;
@@ -16,13 +25,13 @@ export const PLACEHOLDER_TONE = 'FEF3C7';
 export const PLACEHOLDER_INK = '92400E';
 
 export const ANALYSIS_STEPS = [
+  'Tra cứu kho tri thức & chuyến xe VeXeViet…',
   'Tối ưu thứ tự địa điểm…',
-  'Tính toán chi phí di chuyển…',
-  'Dự đoán chi phí tham quan…',
-  'Hoàn thiện lộ trình…',
+  'Tính toán chi phí tham quan & di chuyển…',
+  'Hoàn thiện lộ trình & trích dẫn nguồn…',
 ];
 
-export type PlaceCategory = 'landmark' | 'beach' | 'food' | 'culture' | 'nature';
+export type PlaceCategory = TravelPlaceCategory;
 export type TransportKind = 'route' | 'fallback';
 export type OSRMProfile = 'driving' | 'walking' | 'cycling';
 export type AnalysisState = 'idle' | 'loading' | 'complete';
@@ -48,37 +57,11 @@ export type TravelPlace = {
   imageUrl?: string;
 };
 
-export type CostRange = { min: number; max: number };
-
-export type StopAnalysis = {
-  place: string;
-  order: number;
-  activityCost: {
-    entranceFee: CostRange;
-    servicesCost: CostRange;
-    note: string;
-  };
-  transportFromPrevious: {
-    vehicle: string;
-    distanceKm: number;
-    costPerKm: CostRange;
-    totalCost: CostRange;
-    note: string;
-  };
-};
-
-export type AnalysisResult = {
-  optimizedRoute: Array<StartPoint | TravelPlace>;
-  routeExplanation: string;
-  totalSummary: {
-    activityCostTotal: CostRange;
-    transportCostTotal: CostRange;
-    grandTotal: CostRange;
-  };
-  stops: StopAnalysis[];
-  transportTips: string;
-  totalDistanceKm: number;
-};
+export type CostRange = TravelCostRange;
+export type StopAnalysis = TravelStopAnalysis;
+export type DayAnalysis = TravelDayAnalysis;
+export type AnalysisResult = TravelAnalysisResult;
+export type AnalysisMeta = TravelAnalysisMeta;
 
 export type StartPoint = {
   name: string;
@@ -141,7 +124,7 @@ export type TransportOption = {
 };
 
 export type LocalTransportOption = {
-  id: string;
+  id: LocalTransportId;
   label: string;
   price: number;
   note: string;

@@ -16,7 +16,7 @@ export function TripPlanner({
   controls,
   className,
 }: TripPlannerProps) {
-  const planner = useTripPlanner(destination);
+  const planner = useTripPlanner(destination, departureDate, origin);
 
   const selectedPlaceDetail = planner.selectedPlace ? (
     <TripPlaceModal
@@ -42,7 +42,12 @@ export function TripPlanner({
         {controls ? <header className="travel-hero mb-3! p-0!">{controls}</header> : null}
 
         <div className="travel-workspace grid! grid-cols-1! gap-4! items-stretch! lg:h-[calc(100dvh-176px)]! lg:min-h-[540px]! lg:grid-cols-[390px_minmax(0,1fr)]! xl:grid-cols-[410px_minmax(0,1fr)]!">
-          <TripSidebar planner={planner} departureDate={departureDate} />
+          <TripSidebar
+            planner={planner}
+            origin={origin}
+            destination={destination}
+            departureDate={departureDate}
+          />
 
           <TripMapPanel
             origin={origin}

@@ -7,17 +7,34 @@ import { CITY_TRANSPORT_OPTIONS } from './data/city-guides';
 import { formatMoney } from './utils/itinerary-helpers';
 import type { TripPlannerController } from './hooks/useTripPlanner';
 import { TripAnalysisResults } from './TripAnalysisResults';
+import { TripRagAssistant } from './TripRagAssistant';
 import { TripSelectedPlacesSection } from './TripSelectedPlacesSection';
+
+const PREFERENCE_PRESETS = [
+  'Ẩm thực địa phương',
+  'Tiết kiệm chi phí',
+  'Gia đình có trẻ nhỏ',
+  'Tránh đông & săn ảnh',
+] as const;
 
 interface TripSidebarProps {
   planner: TripPlannerController;
+  origin?: string;
+  destination?: string;
   departureDate?: string | null;
 }
 
-export function TripSidebar({ planner, departureDate }: TripSidebarProps) {
+export function TripSidebar({
+  planner,
+  origin,
+  destination,
+  departureDate,
+}: TripSidebarProps) {
   const {
     guide,
     selectedPlaces,
+    userPreference,
+    setUserPreference,
     placeCost,
     activeDayIndex,
     setActiveDayIndex,
@@ -57,6 +74,7 @@ export function TripSidebar({ planner, departureDate }: TripSidebarProps) {
     startAnalysis,
     analysisStepIndex,
     analysisResult,
+    analysisMeta,
     routeDirections,
     directionsExpanded,
     setDirectionsExpanded,
@@ -490,6 +508,40 @@ export function TripSidebar({ planner, departureDate }: TripSidebarProps) {
             )}
           </ul>
 
+          <div className="mb-3 space-y-1.5">
+            <label className="travel-field">
+              <span className="travel-field-label">Sở thích / Ghi chú cho AI RAG (tuỳ chọn)</span>
+              <input
+                type="text"
+                value={userPreference}
+                onChange={(event) => setUserPreference(event.target.value)}
+                maxLength={200}
+                placeholder="VD: thích hải sản, đi cùng gia đình, tránh nắng gắt…"
+                className="travel-input rounded-lg! border! border-input! bg-field! text-xs! focus:border-primary!"
+              />
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {PREFERENCE_PRESETS.map((preset) => {
+                const active = userPreference.trim().toLowerCase() === preset.toLowerCase();
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setUserPreference(active ? '' : preset)}
+                    className={cn(
+                      'rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                      active
+                        ? 'border-primary bg-accent text-accent-foreground'
+                        : 'border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                    )}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button
             type="button"
             disabled={analysisState === 'loading'}
@@ -505,6 +557,7 @@ export function TripSidebar({ planner, departureDate }: TripSidebarProps) {
           analysisState={analysisState}
           analysisStepIndex={analysisStepIndex}
           analysisResult={analysisResult}
+          analysisMeta={analysisMeta}
           departureDate={departureDate}
           localTransport={localTransport}
           selectedPlaces={selectedPlaces}
@@ -522,6 +575,12 @@ export function TripSidebar({ planner, departureDate }: TripSidebarProps) {
             )
           }
           onHoverDirectionStep={setActiveDirectionId}
+        />
+
+        <TripRagAssistant
+          origin={origin}
+          destination={destination || guide.center}
+          departureDate={departureDate}
         />
       </div>
     </aside>

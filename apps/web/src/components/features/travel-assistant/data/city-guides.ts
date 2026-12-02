@@ -138,14 +138,6 @@ export const CITY_TRANSPORT_OPTIONS: LocalTransportOption[] = [
   { id: 'bus', label: 'Xe buýt', price: 0, note: 'Tiết kiệm, phù hợp tuyến phổ biến trong thành phố.' },
 ];
 
-export const TRANSPORT_RATES = {
-  'walk':      { min: 0,     max: 0,     label: 'Đi bộ' },
-  'motorbike': { min: 10000, max: 15000, label: 'Xe máy' },
-  'car4':      { min: 15000, max: 20000, label: 'Ô tô 4 chỗ' },
-  'car7':      { min: 18000, max: 25000, label: 'Ô tô 7 chỗ' },
-  'bus':       { min: 5000,  max: 10000, label: 'Xe buýt' },
-};
-
 export const PLACE_DETAILS: Record<string, PlaceDetails> = {
   'my-khe': {
     desc: 'Một trong những bãi biển đẹp nhất châu Á với bờ cát trắng dài 30km. Nước biển trong, sóng vừa phải và có nhiều hàng quán ven biển.',

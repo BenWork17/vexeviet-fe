@@ -17,6 +17,11 @@ export const API_ENDPOINTS = {
   SEARCH_POPULAR: '/search/popular',
   SEARCH_SUGGESTIONS: '/search/suggestions',
 
+  // Travel AI & Hybrid RAG (Route Service)
+  TRAVEL_ANALYZE: '/travel/analyze',
+  TRAVEL_RAG_ASK: '/travel/rag/ask',
+  TRAVEL_RAG_STATUS: '/travel/rag/status',
+
   // Routes
   ROUTES_BY_ID: (id: string) => `/routes/${id}`,
   CITIES: '/cities',

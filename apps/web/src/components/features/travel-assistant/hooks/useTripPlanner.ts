@@ -6,6 +6,7 @@ import {
   DAY_ROUTE_COLORS,
   DEFAULT_DAY_ROUTE_COLOR,
   MAX_TRIP_DAYS,
+  type AnalysisMeta,
   type AnalysisResult,
   type AnalysisState,
   type DayPlan,
@@ -16,12 +17,8 @@ import {
   type TravelPlace,
 } from '../types';
 import { CITY_TRANSPORT_OPTIONS, resolveCityGuide } from '../data/city-guides';
-import {
-  getOSRMRoute,
-  requestTripAnalysis,
-  reverseGeocode,
-  searchDeparture,
-} from '../services/external-apis';
+import { getOSRMRoute, reverseGeocode, searchDeparture } from '../services/external-apis';
+import { analyzeTrip } from '@/lib/api/travel';
 import {
   createEmptyDayPlans,
   distributePlacesAcrossDays,
@@ -40,9 +37,14 @@ import {
 import { resolveMapColors, type MapColors } from '../TripMapPrimitives';
 import { useRouteSimulation } from './useRouteSimulation';
 
-export function useTripPlanner(destination: string) {
+export function useTripPlanner(
+  destination: string,
+  departureDate?: string | null,
+  origin?: string,
+) {
   const guide = useMemo(() => resolveCityGuide(destination), [destination]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [userPreference, setUserPreference] = useState('');
   const [dayCount, setDayCount] = useState(1);
   const [activeDayIndex, setActiveDayIndex] = useState(0);
   const [dayPlans, setDayPlans] = useState<DayPlan[]>(() => createEmptyDayPlans(1));
@@ -58,6 +60,7 @@ export function useTripPlanner(destination: string) {
   const [analysisState, setAnalysisState] = useState<AnalysisState>('idle');
   const [analysisStepIndex, setAnalysisStepIndex] = useState(0);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [analysisMeta, setAnalysisMeta] = useState<AnalysisMeta | null>(null);
   const [expandedPlaceId, setExpandedPlaceId] = useState<string | null>(null);
   const [expandedStopIndexes, setExpandedStopIndexes] = useState<number[]>([]);
   const [departurePoint, setDeparturePoint] = useState<DeparturePoint>(() =>
@@ -168,6 +171,7 @@ export function useTripPlanner(destination: string) {
   useEffect(() => {
     const nextDeparturePoint = toDeparturePoint(guide.startPoint);
     setSelectedIds([]);
+    setUserPreference('');
     setDayCount(1);
     setActiveDayIndex(0);
     setDayPlans(createEmptyDayPlans(1));
@@ -178,6 +182,7 @@ export function useTripPlanner(destination: string) {
     setAnalysisState('idle');
     setAnalysisStepIndex(0);
     setAnalysisResult(null);
+    setAnalysisMeta(null);
     setDeparturePoint(nextDeparturePoint);
     setDepartureQuery(nextDeparturePoint.label);
     setDepartureSuggestions([]);
@@ -292,6 +297,7 @@ export function useTripPlanner(destination: string) {
   const resetAnalysis = () => {
     setAnalysisState('idle');
     setAnalysisStepIndex(0);
+    setAnalysisMeta(null);
     simulation.resetRouteSimulation();
   };
 
@@ -422,16 +428,41 @@ export function useTripPlanner(destination: string) {
     setAnalysisState('loading');
     setAnalysisStepIndex(0);
     setAnalysisResult(null);
+    setAnalysisMeta(null);
 
     try {
-      const result = await requestTripAnalysis({
-        departurePoint,
-        selectedPlaces,
+      const { result, meta } = await analyzeTrip({
+        origin: origin?.trim() || null,
+        destination: destination || guide.center,
+        departureDate: departureDate || null,
+        userPreference: userPreference.trim() || null,
+        departurePoint: {
+          label: departurePoint.label,
+          lat: departurePoint.lat,
+          lng: departurePoint.lng,
+        },
         dayCount,
-        dayRoutePreviews,
-        localTransport,
+        localTransportId: localTransport.id,
+        selectedPlaces: selectedPlaces.map((place) => ({
+          id: place.id,
+          name: place.name,
+          category: place.category,
+          description: place.description,
+          cost: place.cost,
+          durationHours: place.durationHours,
+          bestTime: place.bestTime,
+          lat: place.lat,
+          lng: place.lng,
+          selectedActivities: selectedActivitiesByPlace[place.id] ?? [],
+        })),
+        dayPlans: dayPlans.map((plan) => ({
+          day: plan.day,
+          startTime: plan.startTime,
+          placeIds: plan.placeIds,
+        })),
       });
       setAnalysisResult(result);
+      setAnalysisMeta(meta);
       setAnalysisState('complete');
     } catch (error) {
       setAnalysisState('idle');
@@ -443,6 +474,8 @@ export function useTripPlanner(destination: string) {
     guide,
     selectedIds,
     selectedPlaces,
+    userPreference,
+    setUserPreference,
     dayCount,
     activeDayIndex,
     setActiveDayIndex,
@@ -483,6 +516,7 @@ export function useTripPlanner(destination: string) {
     analysisState,
     analysisStepIndex,
     analysisResult,
+    analysisMeta,
     expandedPlaceId,
     setExpandedPlaceId,
     expandedStopIndexes,
