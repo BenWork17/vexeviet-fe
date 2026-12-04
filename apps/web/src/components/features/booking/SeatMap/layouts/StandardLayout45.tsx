@@ -16,10 +16,12 @@ import type { SeatDetail } from '@vexeviet/types';
 function StandardSeat({
   seat,
   isSelected,
+  isRecommended = false,
   onSelect,
 }: {
   seat: SeatDetail | undefined;
   isSelected: boolean;
+  isRecommended?: boolean;
   onSelect: (seatId: string) => void;
 }) {
   if (!seat) {
@@ -29,6 +31,7 @@ function StandardSeat({
   const isBooked = seat.status !== 'AVAILABLE' && seat.status !== 'HELD';
   const isHeld = seat.status === 'HELD';
   const isAvailable = seat.status === 'AVAILABLE' && seat.isSelectable;
+  const showRecommended = isRecommended && isAvailable && !isSelected;
 
   let stateLabel = 'còn trống';
   if (isSelected) stateLabel = 'đang chọn';
@@ -38,17 +41,24 @@ function StandardSeat({
   return (
     <button
       type="button"
-      onClick={() => isAvailable && onSelect(seat.id)}
+      data-recommended={showRecommended ? 'true' : undefined}
+      onClick={() => (isAvailable || isSelected) && onSelect(seat.id)}
       disabled={!isAvailable && !isSelected}
       aria-pressed={isSelected}
-      aria-label={`Ghế ${seat.seatLabel}, ${stateLabel}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
+      aria-label={`Ghế ${seat.seatLabel}, ${stateLabel}${showRecommended ? ', gợi ý phù hợp' : ''}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
       className={cn(
         'booking-seat booking-seat--sm',
+        showRecommended && 'is-recommended',
         isSelected && 'is-selected',
         isBooked && 'is-booked',
         isHeld && 'is-held'
       )}
     >
+      {showRecommended ? (
+        <span className="booking-seat-rec-star" aria-hidden="true">
+          ★
+        </span>
+      ) : null}
       <span className="booking-seat-label">{seat.seatLabel}</span>
       <span className="booking-seat-price">{(seat.finalPrice / 1000).toFixed(0)}k</span>
       {isHeld ? <span className="booking-seat-note">Đang giữ</span> : null}
@@ -60,6 +70,7 @@ export function StandardLayout45({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: LayoutProps) {
   const columns = busTemplate.columns || ['A', 'B', '_', 'C', 'D'];
@@ -108,12 +119,14 @@ export function StandardLayout45({
 
                 const seat = getSeatAtPosition(row, col);
                 const isSelected = seat ? selectedSeats.includes(seat.id) : false;
+                const isRecommended = seat ? recommendedSeatIds.includes(seat.id) : false;
 
                 return (
                   <div key={`1-${row}-${col}`}>
                     <StandardSeat
                       seat={seat}
                       isSelected={isSelected}
+                      isRecommended={isRecommended}
                       onSelect={onSeatSelect}
                     />
                   </div>

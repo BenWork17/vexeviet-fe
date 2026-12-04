@@ -20,7 +20,11 @@ export const registerSchema = z
     email: z.string().email('Email không hợp lệ'),
     phone: z
       .string()
-      .min(10, 'Số điện thoại phải từ 10 số')
+      .trim()
+      .refine(
+        (val) => !val || /^(0|\+84)[0-9]{9,10}$/.test(val.replace(/\s/g, '')),
+        'Số điện thoại không hợp lệ (10–11 số, bắt đầu bằng 0 hoặc +84)'
+      )
       .optional()
       .or(z.literal('')),
     password: passwordPolicySchema,
@@ -60,7 +64,7 @@ export function fieldClass(hasError: boolean, extra?: string) {
   return cn(
     fieldBase,
     hasError
-      ? 'border-error focus:border-error focus:ring-error/20'
+      ? 'border-error focus:border-error focus:ring-error/20 focus-visible:outline-error/45!'
       : 'hover:border-primary/70 focus:border-primary focus:ring-primary/20',
     extra,
   );

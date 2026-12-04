@@ -82,17 +82,14 @@ export function TripRagAssistant({
   };
 
   return (
-    <section
-      className="travel-panel bg-card! border! border-border! rounded-xl! p-3.5! shadow-xs"
-      aria-labelledby="travel-rag-title"
-    >
-      <div className="travel-panel-head mb-2.5!">
+    <section className="tm-panel" aria-labelledby="travel-rag-title">
+      <div className="tm-panel-head mb-2.5">
         <div>
-          <h2 id="travel-rag-title" className="travel-panel-title flex items-center gap-1.5">
-            <MessageSquareText className="h-4 w-4 text-primary" aria-hidden="true" />
+          <h2 id="travel-rag-title" className="tm-panel-title flex items-center gap-1.5">
+            <MessageSquareText className="h-4 w-4 text-teal-600" aria-hidden="true" />
             Hỏi đáp du lịch (AI RAG)
           </h2>
-          <p className="travel-panel-note">
+          <p className="tm-panel-note">
             Tra cứu kho tri thức {destination}
             {origin ? ` & chuyến xe từ ${origin}` : ''} kèm nguồn trích dẫn.
           </p>
@@ -106,7 +103,7 @@ export function TripRagAssistant({
             type="button"
             disabled={loading}
             onClick={() => void submitQuestion(prompt)}
-            className="rounded-full border border-input bg-background px-2.5 py-1 text-left text-[11px] font-medium text-foreground transition-colors hover:border-primary/60 hover:bg-accent/60 disabled:opacity-50"
+            className="tm-preset-chip text-left"
           >
             {prompt}
           </button>
@@ -124,13 +121,13 @@ export function TripRagAssistant({
           onChange={(event) => setQuestion(event.target.value)}
           placeholder={`Hỏi về ăn uống, giờ mở cửa, xe đi ${destination}…`}
           maxLength={350}
-          className="travel-input flex-1 rounded-lg! border! border-input! bg-field! text-xs! focus:border-primary!"
+          className="tm-input flex-1"
         />
         <button
           type="submit"
           disabled={loading || question.trim().length < 4}
           aria-label="Gửi câu hỏi RAG"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="tm-btn tm-btn--primary tm-btn--icon-sq shrink-0"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -141,7 +138,7 @@ export function TripRagAssistant({
       </form>
 
       {error && (
-        <p className="travel-error mt-2" role="alert">
+        <p className="tm-error mt-2" role="alert">
           {error}
         </p>
       )}
@@ -163,7 +160,7 @@ export function TripRagAssistant({
           </p>
 
           {answer.keyTakeaways.length > 0 && (
-            <ul className="space-y-1 rounded-lg bg-accent/40 p-2.5 text-xs text-foreground">
+            <ul className="space-y-1 rounded-lg bg-accent/50 p-2.5 text-xs text-foreground">
               {answer.keyTakeaways.map((tip) => (
                 <li key={tip} className="flex items-start gap-1.5">
                   <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
@@ -175,7 +172,7 @@ export function TripRagAssistant({
 
           {answer.recommendedBusRoutes.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-bold text-muted-foreground">
                 Chuyến xe VeXeViet phù hợp
               </p>
               <RecommendedBusRoutesList routes={answer.recommendedBusRoutes} />
@@ -194,7 +191,7 @@ export function TripRagAssistant({
                     type="button"
                     disabled={loading}
                     onClick={() => void submitQuestion(followUp)}
-                    className="rounded-md border border-border bg-background px-2 py-1 text-left text-[11px] text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50 disabled:opacity-50"
+                    className="tm-preset-chip text-left"
                   >
                     {followUp}
                   </button>

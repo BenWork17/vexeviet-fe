@@ -1,26 +1,55 @@
 'use client';
 
-import type { CSSProperties, MutableRefObject, ReactNode } from 'react';
-import { Navigation, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { useCallback, useMemo, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import {
+  Map as MapIcon,
+  Mountain,
+  Navigation,
+  Pause,
+  Play,
+  RotateCcw,
+  Route as RouteIcon,
+  Satellite,
+  SkipForward,
+  Sparkles,
+  SunMedium,
+} from 'lucide-react';
 import { cn } from '@vexeviet/ui';
 import {
   Map as MapView,
-  MapControls,
   MapMarker,
   MapPopup,
   MapRoute,
   MarkerContent,
   MarkerLabel,
+  MarkerTooltip,
 } from '@/components/ui/map';
 import {
   DEFAULT_DAY_ROUTE_COLOR,
   type CityGuide,
   type DayRoutePreview,
   type DeparturePoint,
+  type PlaceCategory,
   type RouteSimulationStatus,
   type TravelPlace,
 } from './types';
-import { MapViewportSync, SimulatedDayRoute, type MapColors } from './TripMapPrimitives';
+import {
+  CATEGORY_ORDER,
+  CATEGORY_THEMES,
+  MAP_BASEMAP_OPTIONS,
+  getBasemapById,
+  type MapStyleId,
+} from './data/map-styles';
+import { formatMoney, getPlaceRating } from './utils/itinerary-helpers';
+import {
+  CategoryIcon,
+  LandmarkImage,
+  MapHudControls,
+  MapStyleErrorGuard,
+  MapViewportSync,
+  SimulatedDayRoute,
+  type MapColors,
+} from './TripMapPrimitives';
 
 interface TripMapPanelProps {
   origin: string;
@@ -30,9 +59,14 @@ interface TripMapPanelProps {
   mapFocusZoom: number;
   selectedPlace: TravelPlace | null;
   onSelectPlace: (place: TravelPlace | null) => void;
+  hoveredPlaceId: string | null;
+  onHoverPlace: (placeId: string | null) => void;
+  categoryFilter: PlaceCategory | 'all';
+  onChangeCategoryFilter: (category: PlaceCategory | 'all') => void;
   selectedPlaceDetail: ReactNode;
   compactMap: boolean;
   mapColors: MapColors | null;
+  activeDayColor: string;
   activeDirectionLngLat: Array<[number, number]>;
   roadRouteLngLat: Array<[number, number]>;
   canSimulateRoute: boolean;
@@ -49,6 +83,10 @@ interface TripMapPanelProps {
   onToggleRouteSimulation: () => void;
   onResetRouteSimulation: () => void;
   onSkipToNextSimulationStop: () => void;
+  onApplyStarterItinerary: () => void;
+  onLocateUser: () => void;
+  isLocating: boolean;
+  routeDistance: number;
   routeLoading: boolean;
   routeError: string | null;
   hasSimulationProgress: boolean;
@@ -59,6 +97,12 @@ interface TripMapPanelProps {
   activeDayPlaces: TravelPlace[];
 }
 
+function BasemapIcon({ id }: { id: MapStyleId }) {
+  if (id === 'terrain') return <Mountain size={14} aria-hidden="true" />;
+  if (id === 'satellite') return <Satellite size={14} aria-hidden="true" />;
+  return <MapIcon size={14} aria-hidden="true" />;
+}
+
 export function TripMapPanel({
   origin,
   destination,
@@ -67,9 +111,14 @@ export function TripMapPanel({
   mapFocusZoom,
   selectedPlace,
   onSelectPlace,
+  hoveredPlaceId,
+  onHoverPlace,
+  categoryFilter,
+  onChangeCategoryFilter,
   selectedPlaceDetail,
   compactMap,
   mapColors,
+  activeDayColor,
   activeDirectionLngLat,
   roadRouteLngLat,
   canSimulateRoute,
@@ -86,6 +135,10 @@ export function TripMapPanel({
   onToggleRouteSimulation,
   onResetRouteSimulation,
   onSkipToNextSimulationStop,
+  onApplyStarterItinerary,
+  onLocateUser,
+  isLocating,
+  routeDistance,
   routeLoading,
   routeError,
   hasSimulationProgress,
@@ -95,172 +148,372 @@ export function TripMapPanel({
   routeSimulationBarRef,
   activeDayPlaces,
 }: TripMapPanelProps) {
+  const [mapStyleId, setMapStyleId] = useState<MapStyleId>('vivid');
+  const [useFallbackStyle, setUseFallbackStyle] = useState(false);
+  const [is3D, setIs3D] = useState(false);
+  const [fitTrigger, setFitTrigger] = useState(0);
+
+  const activeBasemap = useMemo(() => getBasemapById(mapStyleId), [mapStyleId]);
+
+  const resolvedMapStyles = useMemo(() => {
+    const chosen =
+      useFallbackStyle && activeBasemap.fallbackStyle
+        ? activeBasemap.fallbackStyle
+        : activeBasemap.style;
+    // Pass colorful style for BOTH light and dark themes so OS dark mode never
+    // reverts the map to monochrome dark-matter.
+    return { light: chosen, dark: chosen };
+  }, [activeBasemap, useFallbackStyle]);
+
+  const handleSelectBasemap = useCallback((nextId: MapStyleId) => {
+    setMapStyleId(nextId);
+    setUseFallbackStyle(false);
+  }, []);
+
+  const handleStyleFallback = useCallback(() => {
+    setUseFallbackStyle(true);
+  }, []);
+
+  const boundsPoints = useMemo(() => {
+    const points: Array<{ lat: number; lng: number }> = [departurePoint];
+    guide.places.forEach((place) => points.push({ lat: place.lat, lng: place.lng }));
+    return points;
+  }, [departurePoint, guide.places]);
+
+  const presentCategories = useMemo(() => {
+    const counts = new Map<PlaceCategory, number>();
+    guide.places.forEach((place) => {
+      counts.set(place.category, (counts.get(place.category) ?? 0) + 1);
+    });
+    return CATEGORY_ORDER.filter((cat) => (counts.get(cat) ?? 0) > 0).map((cat) => ({
+      theme: CATEGORY_THEMES[cat],
+      count: counts.get(cat) ?? 0,
+    }));
+  }, [guide.places]);
+
+  const activeRouteColor = activeDayColor || DEFAULT_DAY_ROUTE_COLOR;
+  const activeProgressColor = mapColors?.progress || '#0D9488';
+
   return (
-    <div className="travel-map-column min-w-0! h-[560px]! lg:h-full! lg:min-h-0! flex! flex-col!">
-      <div className="travel-map relative! flex-1! h-full! min-h-0! w-full! overflow-hidden! rounded-xl! border! border-border! shadow-xs">
+    <div className="tm-map-column">
+      <div
+        className={cn(
+          'tm-map-frame',
+          activeBasemap.isDarkBackdrop && 'is-satellite-backdrop',
+        )}
+      >
         <MapView
           center={[mapFocusCenter.lng, mapFocusCenter.lat]}
           zoom={mapFocusZoom}
+          styles={resolvedMapStyles}
           attributionControl={{ compact: true }}
-          className="travel-map-canvas h-full! w-full! min-h-0!"
+          className="tm-map-canvas"
         >
+          <MapStyleErrorGuard styleKey={mapStyleId} onStyleFallback={handleStyleFallback} />
+
           <MapViewportSync
             center={mapFocusCenter}
             zoom={mapFocusZoom}
+            boundsPoints={boundsPoints}
+            fitTrigger={fitTrigger}
             focusedPlace={selectedPlace ? { lat: selectedPlace.lat, lng: selectedPlace.lng } : null}
           />
 
-          {mapColors && activeDirectionLngLat.length > 1 && (
+          <MapHudControls
+            is3D={is3D}
+            onToggle3D={() => setIs3D((prev) => !prev)}
+            onFitBounds={() => setFitTrigger((count) => count + 1)}
+            onLocateUser={onLocateUser}
+            isLocating={isLocating}
+          />
+
+          {/* Highlighted hovered direction segment from Turn-by-Turn list */}
+          {activeDirectionLngLat.length > 1 && (
             <MapRoute
               id="active-direction"
               coordinates={activeDirectionLngLat}
-              color={mapColors.ink}
-              width={6}
-              opacity={0.85}
+              color="#0D9488"
+              width={7}
+              opacity={0.95}
               interactive={false}
             />
           )}
 
-          {mapColors && roadRouteLngLat.length > 1 && (
+          {/* Multi-layer glowing route polyline */}
+          {roadRouteLngLat.length > 1 && (
             <SimulatedDayRoute
               coordinates={roadRouteLngLat}
-              routeColor={mapColors.route}
-              progressColor={mapColors.progress}
+              routeColor={activeRouteColor}
+              progressColor={activeProgressColor}
               canSimulateRoute={canSimulateRoute}
               getProgress={getSimulationProgress}
               subscribeProgress={subscribeSimulationProgress}
             />
           )}
 
+          {/* Departure / Bus Hub Origin Marker */}
           <MapMarker longitude={departurePoint.lng} latitude={departurePoint.lat} anchor="center">
-            <MarkerContent className="travel-departure-marker">
-              <Navigation size={14} aria-hidden="true" />
+            <MarkerContent className="tm-departure-pin">
+              <span className="tm-departure-pulse" aria-hidden="true" />
+              <span className="tm-departure-core">
+                <Navigation size={13} aria-hidden="true" />
+              </span>
             </MarkerContent>
-            <MarkerLabel className="travel-departure-label">Xuất phát</MarkerLabel>
+            <MarkerLabel className="tm-departure-label" position="top">
+              Điểm xuất phát
+            </MarkerLabel>
           </MapMarker>
 
+          {/* Color-coded Category Landmark Markers */}
           {guide.places.map((place) => {
             const selected = selectedIds.includes(place.id);
             const dayMeta = selectedPlaceDayMeta.get(place.id);
-            const markerColor = dayMeta?.color ?? DEFAULT_DAY_ROUTE_COLOR;
+            const catTheme = CATEGORY_THEMES[place.category];
             const simulationActive = activeSimulationPlace?.id === place.id;
+            const isHovered = hoveredPlaceId === place.id;
+            const isFocused = selectedPlace?.id === place.id;
+            const isDimmed = categoryFilter !== 'all' && place.category !== categoryFilter;
 
             return (
-              <MapMarker key={place.id} longitude={place.lng} latitude={place.lat} anchor="center">
-                <MarkerContent className="travel-marker-anchor">
+              <MapMarker
+                key={place.id}
+                longitude={place.lng}
+                latitude={place.lat}
+                anchor="center"
+                onMouseEnter={() => onHoverPlace(place.id)}
+                onMouseLeave={() => onHoverPlace(null)}
+              >
+                <MarkerContent className="tm-pin-anchor">
                   <button
                     type="button"
                     onClick={() => onSelectPlace(place)}
-                    aria-label={`${place.name}${selected ? ' — đã thêm vào lịch' : ' — chưa thêm vào lịch'}`}
+                    aria-label={`${place.name} (${catTheme.shortLabel})${selected ? ' — đã thêm vào lịch' : ''}`}
                     className={cn(
-                      'travel-marker',
+                      'tm-pin',
                       selected && 'is-selected',
-                      simulationActive && 'is-current',
+                      simulationActive && 'is-simulating',
+                      (isHovered || isFocused) && 'is-highlighted',
+                      isDimmed && 'is-dimmed',
                     )}
-                    style={{ '--travel-marker-color': markerColor } as CSSProperties}
+                    style={
+                      {
+                        '--tm-pin-color': catTheme.color,
+                        '--tm-pin-gradient': catTheme.gradient,
+                        '--tm-day-color': dayMeta?.color ?? catTheme.color,
+                      } as CSSProperties
+                    }
                   >
-                    <span className="travel-marker-dot" aria-hidden="true">
-                      {dayMeta ? dayMeta.order : ''}
+                    <span className="tm-pin-badge" aria-hidden="true">
+                      {dayMeta ? (
+                        <span className="tm-pin-order">{dayMeta.order}</span>
+                      ) : (
+                        <CategoryIcon category={place.category} size={14} />
+                      )}
                     </span>
-                    <span className="travel-marker-label">{place.name}</span>
+                    {dayMeta && (
+                      <span
+                        className="tm-pin-cat-dot"
+                        style={{ backgroundColor: catTheme.color }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="tm-pin-label">{place.name}</span>
                   </button>
                 </MarkerContent>
+
+                {!compactMap && selectedPlace?.id !== place.id && (
+                  <MarkerTooltip offset={24} className="tm-hover-tooltip">
+                    <div className="tm-tooltip-card">
+                      <div className="tm-tooltip-thumb">
+                        <LandmarkImage
+                          name={place.name}
+                          wikiSlug={place.wikiSlug}
+                          imageUrl={place.imageUrl}
+                          category={place.category}
+                        />
+                      </div>
+                      <div className="tm-tooltip-body">
+                        <span
+                          className="tm-tooltip-cat"
+                          style={{
+                            backgroundColor: catTheme.softBg,
+                            color: catTheme.textColor,
+                            borderColor: catTheme.softBorder,
+                          }}
+                        >
+                          {catTheme.shortLabel}
+                        </span>
+                        <p className="tm-tooltip-name">{place.name}</p>
+                        <p className="tm-tooltip-meta">
+                          ★ {getPlaceRating(place)} · {place.bestTime} ·{' '}
+                          {place.cost === 0 ? 'Miễn phí' : formatMoney(place.cost)}
+                        </p>
+                      </div>
+                    </div>
+                  </MarkerTooltip>
+                )}
               </MapMarker>
             );
           })}
 
-          <MapControls position="top-right" showZoom className="travel-map-controls" />
-
+          {/* Rich Click Popup */}
           {selectedPlace && !compactMap && (
             <MapPopup
               longitude={selectedPlace.lng}
               latitude={selectedPlace.lat}
-              offset={18}
+              offset={22}
               anchor="bottom"
               closeOnClick={false}
               onClose={() => onSelectPlace(null)}
-              className="travel-place-popup"
+              className="tm-place-popup"
             >
               {selectedPlaceDetail}
             </MapPopup>
           )}
         </MapView>
 
-        <div className="travel-map-card travel-map-info bg-card/95! border! border-border! rounded-xl! shadow-sm!">
-          <p className="travel-map-route">
-            {origin || 'Nơi ở'} → {destination || 'Thành phố'}
-          </p>
-          <p className="travel-map-hint">Kéo bản đồ để xem · Chọn điểm để thêm vào lịch</p>
+        {/* TOP-LEFT GLASS ROUTE & SEASON BADGE */}
+        <div className="tm-hud-card tm-hud-route-badge">
+          <div className="tm-hud-route-top">
+            <span className="tm-hud-route-dot" style={{ backgroundColor: guide.accentColor || '#F97316' }} aria-hidden="true" />
+            <p className="tm-hud-route-title">
+              {origin || 'Xuất phát'} → {destination || guide.center}
+            </p>
+          </div>
+          <div className="tm-hud-route-pills">
+            {guide.avgTemp && (
+              <span className="tm-hud-pill tm-hud-pill--warm">
+                <SunMedium size={12} aria-hidden="true" />
+                {guide.avgTemp}
+              </span>
+            )}
+            <span className="tm-hud-pill">
+              <RouteIcon size={12} aria-hidden="true" />
+              {selectedIds.length} điểm · {routeDistance.toFixed(1)} km
+            </span>
+          </div>
         </div>
 
-        <div className="travel-map-card travel-map-sim bg-card/95! border! border-border! rounded-xl! shadow-sm!">
-          <div className="travel-sim-days">
-            {dayRoutePreviews.map((day) => (
+        {/* TOP-CENTER / RIGHT GLASS BASEMAP STYLE SWITCHER */}
+        <div
+          className="tm-hud-basemap-switcher"
+          role="group"
+          aria-label="Chọn kiểu bản đồ màu"
+        >
+          {MAP_BASEMAP_OPTIONS.map((option) => {
+            const active = mapStyleId === option.id;
+            return (
               <button
-                key={`simulation-day-${day.day}`}
+                key={option.id}
                 type="button"
-                onClick={() => onSelectSimulationDay(day.day - 1)}
-                aria-pressed={activeDayIndex === day.day - 1}
-                className={cn(
-                  'travel-sim-day rounded-lg! border! transition-colors',
-                  activeDayIndex === day.day - 1
-                    ? 'is-active border-primary! bg-accent! text-accent-foreground!'
-                    : 'border-input! bg-card! text-foreground! hover:border-primary/50!',
-                )}
+                onClick={() => handleSelectBasemap(option.id)}
+                aria-pressed={active}
+                title={option.description}
+                className={cn('tm-basemap-btn', active && 'is-active')}
               >
-                <span className="travel-day-dot" style={{ backgroundColor: day.color }} aria-hidden="true" />
-                Ngày {day.day}
+                <BasemapIcon id={option.id} />
+                <span>{option.shortLabel}</span>
               </button>
-            ))}
+            );
+          })}
+        </div>
+
+        {/* ROUTE LOADING / FALLBACK STATUS TOAST */}
+        {(routeLoading || routeError) && activeDayPlaces.length > 0 && (
+          <div className="tm-hud-card tm-hud-status" role="status">
+            {routeLoading ? 'Đang dựng tuyến đường thực tế…' : routeError}
           </div>
-          <div className="travel-sim-controls">
+        )}
+
+        {/* BOTTOM-LEFT GLASS ROUTE SIMULATION DECK */}
+        <div className="tm-hud-card tm-hud-sim">
+          <div className="tm-sim-header">
+            <div className="tm-sim-days" role="tablist" aria-label="Chọn ngày mô phỏng">
+              {dayRoutePreviews.map((day) => {
+                const isActive = activeDayIndex === day.day - 1;
+                return (
+                  <button
+                    key={`simulation-day-${day.day}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => onSelectSimulationDay(day.day - 1)}
+                    className={cn('tm-sim-day-pill', isActive && 'is-active')}
+                    style={{ '--tm-day-color': day.color } as CSSProperties}
+                  >
+                    <span className="tm-day-dot" style={{ backgroundColor: day.color }} aria-hidden="true" />
+                    Ngày {day.day}
+                    <span className="tm-sim-day-count">({day.places.length})</span>
+                  </button>
+                );
+              })}
+            </div>
+            {activeDayPlaces.length === 0 && (
+              <button
+                type="button"
+                onClick={onApplyStarterItinerary}
+                className="tm-quick-seed-btn"
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                Gợi ý 3 điểm
+              </button>
+            )}
+          </div>
+
+          <div className="tm-sim-controls">
             <button
               type="button"
               onClick={onToggleRouteSimulation}
               disabled={!canSimulateRoute}
-              className="travel-button travel-button--primary travel-sim-play rounded-lg!"
+              className="tm-btn tm-btn--primary tm-sim-play"
               aria-label={routeSimulationStatus === 'playing' ? 'Tạm dừng đi thử lộ trình' : 'Đi thử lộ trình'}
             >
               {routeSimulationStatus === 'playing' ? (
-                <Pause size={16} aria-hidden="true" />
+                <Pause size={15} aria-hidden="true" />
               ) : (
-                <Play size={16} aria-hidden="true" />
+                <Play size={15} aria-hidden="true" />
               )}
-              {routeLoading ? 'Đang tải đường' : 'Đi thử lộ trình'}
+              <span>
+                {routeLoading
+                  ? 'Đang dựng đường…'
+                  : routeSimulationStatus === 'playing'
+                    ? 'Tạm dừng'
+                    : 'Đi thử lộ trình'}
+              </span>
             </button>
+
             <button
               type="button"
               onClick={onResetRouteSimulation}
               disabled={!canSimulateRoute || !hasSimulationProgress}
-              className="travel-icon-button rounded-lg! border! border-input! bg-card! hover:border-primary/50! hover:bg-accent/50!"
+              className="tm-icon-btn"
               aria-label="Chạy lại lộ trình"
+              title="Chạy lại"
             >
-              <RotateCcw size={16} aria-hidden="true" />
+              <RotateCcw size={15} aria-hidden="true" />
             </button>
+
             <button
               type="button"
               onClick={onSkipToNextSimulationStop}
               disabled={!canSimulateRoute || isSimulationComplete}
-              className="travel-icon-button rounded-lg! border! border-input! bg-card! hover:border-primary/50! hover:bg-accent/50!"
+              className="tm-icon-btn"
               aria-label="Tới điểm tiếp theo"
+              title="Điểm tiếp theo"
             >
-              <SkipForward size={16} aria-hidden="true" />
+              <SkipForward size={15} aria-hidden="true" />
             </button>
-            <div className="travel-speed gap-1! border-0! bg-transparent! p-0!">
-              {[1, 2].map((speed) => {
+
+            <div className="tm-speed-group" role="group" aria-label="Tốc độ mô phỏng">
+              {([1, 2] as const).map((speed) => {
                 const isActiveSpeed = routeSimulationSpeed === speed;
                 return (
                   <button
                     key={speed}
                     type="button"
-                    onClick={() => onChangeSimulationSpeed(speed as 1 | 2)}
+                    onClick={() => onChangeSimulationSpeed(speed)}
                     aria-pressed={isActiveSpeed}
-                    className={cn(
-                      'rounded-md! border! px-2.5! py-1! text-xs! font-bold! transition-colors',
-                      isActiveSpeed
-                        ? 'is-active bg-primary! text-primary-foreground! border-primary! shadow-xs'
-                        : 'bg-card! border-border! text-foreground! hover:border-primary/50! hover:text-primary!',
-                    )}
+                    className={cn('tm-speed-btn', isActiveSpeed && 'is-active')}
                   >
                     {speed}x
                   </button>
@@ -268,29 +521,58 @@ export function TripMapPanel({
               })}
             </div>
           </div>
+
           {activeSimulationPlace && hasSimulationProgress && (
-            <p className="travel-sim-current" role="status">
+            <p className="tm-sim-current" role="status">
               Đang tới: <strong>{activeSimulationPlace.name}</strong>
             </p>
           )}
-          <div className="travel-progress" aria-hidden="true">
-            <span ref={routeSimulationBarRef} />
+
+          <div className="tm-sim-progress" aria-hidden="true">
+            <span
+              ref={routeSimulationBarRef}
+              style={{ background: `linear-gradient(90deg, ${activeRouteColor}, ${activeProgressColor})` }}
+            />
           </div>
         </div>
 
-        {(routeLoading || routeError) && activeDayPlaces.length > 0 && (
-          <div className="travel-map-card travel-map-status" role="status">
-            {routeLoading ? 'OSRM đang dựng tuyến đường…' : routeError}
-          </div>
+        {/* BOTTOM-RIGHT INTERACTIVE CATEGORY LEGEND */}
+        <div className="tm-hud-card tm-hud-legend" aria-label="Chú giải màu sắc địa điểm">
+          <button
+            type="button"
+            onClick={() => onChangeCategoryFilter('all')}
+            aria-pressed={categoryFilter === 'all'}
+            className={cn('tm-legend-chip', categoryFilter === 'all' && 'is-active')}
+          >
+            Tất cả ({guide.places.length})
+          </button>
+          {presentCategories.map(({ theme, count }) => {
+            const active = categoryFilter === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                onClick={() => onChangeCategoryFilter(active ? 'all' : theme.id)}
+                aria-pressed={active}
+                className={cn('tm-legend-chip', active && 'is-active')}
+                style={{ '--tm-cat-color': theme.color } as CSSProperties}
+              >
+                <span
+                  className="tm-legend-dot"
+                  style={{ backgroundColor: theme.color }}
+                  aria-hidden="true"
+                />
+                <span>{theme.shortLabel}</span>
+                <span className="tm-legend-count">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* MOBILE BOTTOM SHEET PLACE DETAIL */}
+        {compactMap && selectedPlaceDetail && (
+          <div className="tm-place-sheet">{selectedPlaceDetail}</div>
         )}
-
-        <div className="travel-map-card travel-map-note">
-          {activeDayPlaces.length > 0
-            ? `Ngày ${activeDayIndex + 1}: ${activeDayPlaces.length} điểm, đi thử sẽ quay về điểm xuất phát`
-            : 'Chọn điểm để xem lộ trình xem trước'}
-        </div>
-
-        {compactMap && selectedPlaceDetail && <div className="travel-place-sheet">{selectedPlaceDetail}</div>}
       </div>
     </div>
   );

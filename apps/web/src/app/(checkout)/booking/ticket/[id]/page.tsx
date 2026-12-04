@@ -1,104 +1,234 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useParams, useRouter } from 'next/navigation';
-import { getBookingById } from '@/lib/api/bookings';
-import { Booking } from '@vexeviet/types';
-import { ArrowLeft, Loader2, Printer } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { getBookingByCode, getBookingById } from '@/lib/api/bookings';
+import { getRouteById } from '@/lib/api/routes';
+import { parseApiError, type ParsedApiError } from '@/lib/api/client';
+import type { Booking, Route } from '@vexeviet/types';
+import { ArrowLeft, CreditCard, Loader2, LogIn, Printer, RotateCcw, Search } from 'lucide-react';
 import { FadeIn } from '@/components/motion';
+import { TicketCard } from '@/components/features/booking/Ticket/TicketCard';
+import { TicketBoardingActions } from '@/components/features/booking/Ticket/TicketBoardingActions';
+import {
+  isUuid,
+  SUPPORT_EMAIL,
+  SUPPORT_HOTLINE,
+  SUPPORT_HOTLINE_TEL,
+} from '@/components/features/booking/Ticket/ticket-utils';
 
-const QRCode = dynamic(() => import('react-qr-code'), {
-  ssr: false,
-  loading: () => (
-    <div
-      className="h-[140px] w-[140px] animate-pulse rounded-md bg-muted motion-reduce:animate-none"
-      aria-hidden="true"
-    />
-  ),
-});
+function TicketSkeleton() {
+  return (
+    <div className="booking-ticket-page" role="status" aria-live="polite">
+      <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
+        <div className="flex items-center justify-center gap-2.5 text-sm font-medium text-muted-foreground">
+          <Loader2
+            className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          <span>Đang tải thông tin vé…</span>
+        </div>
+        <div
+          className="overflow-hidden rounded-lg border border-border bg-card p-6 shadow-hn-sm"
+          aria-hidden="true"
+        >
+          <div className="flex items-center justify-between border-b border-border pb-4">
+            <div className="space-y-2">
+              <div className="h-6 w-28 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+              <div className="h-4 w-24 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+            </div>
+            <div className="h-6 w-24 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+          </div>
+          <div className="my-5 h-16 w-full animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+          <div className="grid grid-cols-2 gap-4 py-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="space-y-2">
+                <div className="h-3.5 w-20 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+                <div className="h-5 w-32 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex justify-center border-t border-dashed border-border pt-6">
+            <div className="h-[140px] w-[140px] animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-export default function BookingTicketPage() {
+function BookingTicketContent() {
   const params = useParams();
   const router = useRouter();
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
 
-  const bookingId = params.id as string;
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [routeDetail, setRouteDetail] = useState<Route | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ParsedApiError | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const [qrModalSignal, setQrModalSignal] = useState(0);
+  const qrContainerRef = useRef<HTMLDivElement>(null);
+
+  const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const bookingId = (rawId ?? '').trim();
+  const bookingCodeHint = (searchParams.get('code') ?? '').trim().toUpperCase();
 
   useEffect(() => {
+    let cancelled = false;
+
     async function fetchBooking() {
-      if (!bookingId) {
-        setError('Không tìm thấy mã đặt vé');
+      if (!bookingId || bookingId === 'undefined' || bookingId === 'null') {
+        setError({
+          code: 'VALIDATION_ERROR',
+          message: 'Mã đặt vé không hợp lệ. Vui lòng tra cứu lại bằng mã vé của bạn.',
+          status: 400,
+        });
         setLoading(false);
         return;
       }
 
+      setLoading(true);
+      setError(null);
+      setRouteDetail(null);
+
       try {
-        const data = await getBookingById(bookingId);
+        let data: Booking;
+        if (isUuid(bookingId)) {
+          try {
+            data = await getBookingById(bookingId);
+          } catch (primaryErr) {
+            const parsedPrimary = parseApiError(primaryErr);
+            if (parsedPrimary.status === 401 && bookingCodeHint) {
+              data = await getBookingByCode(bookingCodeHint);
+            } else {
+              throw primaryErr;
+            }
+          }
+        } else {
+          data = await getBookingByCode(bookingId.toUpperCase());
+        }
+
+        if (cancelled) return;
         setBooking(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể tải thông tin vé');
-      } finally {
         setLoading(false);
+
+        const resolvedRouteId = data.routeId || data.route?.id || '';
+        const needsRouteEnrichment =
+          Boolean(resolvedRouteId) &&
+          (!data.route?.origin ||
+            !data.route?.destination ||
+            !data.route?.departureTime ||
+            (Boolean(data.pickupPointId || data.dropoffPointId) &&
+              !(data.route?.pickupPoints?.length || data.route?.dropoffPoints?.length)));
+
+        if (needsRouteEnrichment) {
+          try {
+            const fetchedRoute = await getRouteById(resolvedRouteId);
+            if (!cancelled && fetchedRoute) {
+              setRouteDetail(fetchedRoute);
+            }
+          } catch {
+            // Optional route enrichment must never fail a loaded ticket
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(parseApiError(err));
+          setBooking(null);
+          setLoading(false);
+        }
       }
     }
 
-    fetchBooking();
-  }, [bookingId]);
+    void fetchBooking();
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, bookingCodeHint, retryCount]);
+
+  const handleBack = useCallback(() => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      const hasSameOriginReferrer =
+        Boolean(document.referrer) &&
+        document.referrer.startsWith(window.location.origin);
+      if (hasSameOriginReferrer) {
+        router.back();
+        return;
+      }
+    }
+    router.push('/profile/bookings');
+  }, [router]);
 
   const handlePrint = () => {
     window.print();
   };
 
   if (loading) {
-    return (
-      <div className="booking-ticket-page" role="status" aria-live="polite">
-        <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
-          <div className="flex items-center justify-center gap-2.5 text-sm font-medium text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-            <span>Đang tải thông tin vé…</span>
-          </div>
-          <div className="overflow-hidden rounded-lg border border-border bg-card p-6 shadow-hn-sm" aria-hidden="true">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <div className="space-y-2">
-                <div className="h-6 w-28 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-                <div className="h-4 w-24 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-              </div>
-              <div className="h-6 w-24 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-            </div>
-            <div className="my-5 h-16 w-full animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
-            <div className="grid grid-cols-2 gap-4 py-4">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="space-y-2">
-                  <div className="h-3.5 w-20 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-                  <div className="h-5 w-32 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 flex justify-center border-t border-dashed border-border pt-6">
-              <div className="h-[140px] w-[140px] animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <TicketSkeleton />;
   }
 
   if (error || !booking) {
+    const isUnauthorized = error?.status === 401;
+    const redirectTarget = bookingId
+      ? `/booking/ticket/${encodeURIComponent(bookingId)}${
+          bookingCodeHint ? `?code=${encodeURIComponent(bookingCodeHint)}` : ''
+        }`
+      : '/profile/bookings';
+
     return (
       <div className="booking-state-page">
         <div className="booking-state-card">
-          <h1 className="booking-state-title">Không tải được vé</h1>
-          <p className="booking-state-text">{error || 'Không tìm thấy thông tin vé'}</p>
+          <h1 className="booking-state-title">
+            {isUnauthorized ? 'Vui lòng đăng nhập để xem vé' : 'Không tải được vé'}
+          </h1>
+          <p className="booking-state-text">
+            {isUnauthorized
+              ? 'Phiên đăng nhập chưa được xác thực để mở chi tiết vé theo mã nội bộ. Bạn có thể đăng nhập hoặc tra cứu trực tiếp bằng mã đặt vé.'
+              : error?.message || 'Không tìm thấy thông tin vé.'}
+          </p>
+          {error?.requestId ? (
+            <p className="mt-2 font-mono text-xs text-muted-foreground">
+              Mã tham chiếu: {error.requestId}
+            </p>
+          ) : null}
           <div className="booking-state-actions">
+            {isUnauthorized ? (
+              <Link
+                href={`/login?redirect=${encodeURIComponent(redirectTarget)}`}
+                className="booking-action booking-action--inline"
+              >
+                <LogIn size={16} aria-hidden="true" />
+                Đăng nhập
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setRetryCount((count) => count + 1)}
+                className="booking-action booking-action--inline"
+              >
+                <RotateCcw size={16} aria-hidden="true" />
+                Thử lại
+              </button>
+            )}
+            <Link
+              href={
+                bookingCodeHint
+                  ? `/booking/lookup?code=${encodeURIComponent(bookingCodeHint)}`
+                  : '/booking/lookup'
+              }
+              className="booking-secondary-action gap-2"
+            >
+              <Search size={16} aria-hidden="true" />
+              Tra cứu bằng mã vé
+            </Link>
             <button
               type="button"
-              onClick={() => router.push('/profile')}
-              className="booking-action booking-action--inline"
+              onClick={() => router.push('/profile/bookings')}
+              className="booking-secondary-action"
             >
-              Quay lại
+              Lịch sử đặt vé
             </button>
           </div>
         </div>
@@ -106,176 +236,60 @@ export default function BookingTicketPage() {
     );
   }
 
-  // Handle both nested totalPrice object and direct totalAmount
-  let totalAmount = 0;
-  if ((booking as any).totalPrice && typeof (booking as any).totalPrice === 'object') {
-    totalAmount = ((booking as any).totalPrice as any).amount || ((booking as any).totalPrice as any).total || 0;
-  } else if (booking.totalAmount) {
-    totalAmount = booking.totalAmount;
-  } else if ((booking as any).totalPrice) {
-    totalAmount = (booking as any).totalPrice as number;
-  }
-
-  const seatList = booking.passengers?.map((p: any) => p.seatNumber).filter(Boolean) || booking.seats || [];
-  const statusClass =
-    booking.status === 'CONFIRMED'
-      ? ''
-      : booking.status === 'PENDING'
-        ? ' is-pending'
-        : ' is-cancelled';
-  const statusText =
-    booking.status === 'CONFIRMED'
-      ? 'Đã xác nhận'
-      : booking.status === 'PENDING'
-        ? 'Chờ thanh toán'
-        : booking.status;
+  const resolvedBookingId = booking.id || booking.bookingId || bookingId;
 
   return (
     <FadeIn className="booking-ticket-page">
       <div className="booking-ticket-actions no-print">
-        <button type="button" onClick={() => router.back()} className="booking-back-link">
+        <button type="button" onClick={handleBack} className="booking-back-link">
           <ArrowLeft size={16} aria-hidden="true" />
           Quay lại
         </button>
-        <button
-          type="button"
-          onClick={handlePrint}
-          className="booking-action booking-action--inline"
-        >
-          <Printer size={18} aria-hidden="true" />
-          In vé
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {booking.status === 'PENDING' && resolvedBookingId ? (
+            <Link
+              href={`/booking/payment?bookingId=${encodeURIComponent(resolvedBookingId)}`}
+              className="booking-action booking-action--inline"
+            >
+              <CreditCard size={18} aria-hidden="true" />
+              Thanh toán ngay
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={handlePrint}
+            className={
+              booking.status === 'PENDING'
+                ? 'booking-secondary-action gap-2'
+                : 'booking-action booking-action--inline'
+            }
+          >
+            <Printer size={18} aria-hidden="true" />
+            In vé
+          </button>
+        </div>
       </div>
 
-      <article className="booking-ticket">
-        <header className="booking-ticket-head">
-          <div>
-            <h1 className="booking-ticket-brand">VeXeViet</h1>
-            <p className="booking-ticket-kind">Vé xe điện tử</p>
-          </div>
-          <span className={`booking-ticket-status${statusClass}`}>{statusText}</span>
-        </header>
+      <TicketCard
+        booking={booking}
+        routeDetail={routeDetail}
+        qrRef={qrContainerRef}
+        onExpandQr={() => setQrModalSignal((n) => n + 1)}
+      />
 
-        <div className="booking-ticket-code-block">
-          <p className="booking-ticket-code-label">Mã đặt vé</p>
-          <p className="booking-ticket-code">{booking.bookingCode}</p>
-        </div>
-
-        <div className="booking-ticket-body">
-          <div className="booking-ticket-route">
-            <div className="booking-ticket-stop">
-              <p className="booking-ticket-stop-label">Điểm đi</p>
-              <p className="booking-ticket-stop-name">{booking.route?.origin}</p>
-            </div>
-            <span className="booking-ticket-arrow" aria-hidden="true">
-              →
-            </span>
-            <div className="booking-ticket-stop booking-ticket-stop--right">
-              <p className="booking-ticket-stop-label">Điểm đến</p>
-              <p className="booking-ticket-stop-name">{booking.route?.destination}</p>
-            </div>
-          </div>
-
-          <div className="booking-ticket-grid">
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Ngày khởi hành</p>
-              <p className="booking-ticket-field-value">
-                {new Date(booking.route?.departureTime || '').toLocaleDateString('vi-VN', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                })}
-              </p>
-            </div>
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Giờ khởi hành</p>
-              <p className="booking-ticket-field-value">
-                {new Date(booking.route?.departureTime || '').toLocaleTimeString('vi-VN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </p>
-            </div>
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Số ghế</p>
-              <p className="booking-ticket-field-value">
-                {seatList.length > 0 ? seatList.join(', ') : 'Chưa có'}
-              </p>
-            </div>
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Loại xe</p>
-              <p className="booking-ticket-field-value">
-                {booking.route?.busType === 'LIMOUSINE'
-                  ? 'Limousine'
-                  : booking.route?.busType === 'SLEEPER'
-                    ? 'Giường nằm'
-                    : booking.route?.busType === 'VIP'
-                      ? 'VIP'
-                      : booking.route?.busType || 'Ghế ngồi'}
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <p className="booking-ticket-field-label">Hành khách</p>
-            <ul className="booking-passenger-list">
-              {booking.passengers?.slice(0, 3).map((passenger: any, index: number) => (
-                <li key={index}>
-                  <span>
-                    {passenger.lastName} {passenger.firstName}
-                  </span>
-                  {passenger.seatNumber ? <strong>{passenger.seatNumber}</strong> : null}
-                </li>
-              ))}
-            </ul>
-            {booking.passengers?.length > 3 ? (
-              <p className="booking-ticket-field-label">
-                Và {booking.passengers.length - 3} hành khách khác
-              </p>
-            ) : null}
-          </div>
-
-          <div className="booking-ticket-grid">
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Số điện thoại</p>
-              <p className="booking-ticket-field-value">{booking.contactInfo?.phone}</p>
-            </div>
-            <div className="booking-ticket-field">
-              <p className="booking-ticket-field-label">Email</p>
-              <p className="booking-ticket-field-value">{booking.contactInfo?.email}</p>
-            </div>
-          </div>
-
-          <div className="booking-ticket-perforation" />
-
-          <div className="booking-ticket-total">
-            <div>
-              <p className="booking-ticket-total-label">Tổng tiền</p>
-              <p className="booking-ticket-field-label">Đã bao gồm thuế và phí</p>
-            </div>
-            <p className="booking-ticket-total-amount">
-              {new Intl.NumberFormat('vi-VN').format(totalAmount)}₫
-            </p>
-          </div>
-
-          <div className="booking-ticket-qr">
-            <p>Xuất trình mã QR khi lên xe.</p>
-            <div className="booking-ticket-qr-code">
-              <QRCode value={booking.bookingCode} size={140} level="M" />
-            </div>
-            <p className="booking-ticket-field-value">{booking.bookingCode}</p>
-          </div>
-        </div>
-
-        <div className="booking-ticket-foot">
-          <p>Đặt vé: {new Date(booking.createdAt).toLocaleString('vi-VN')}</p>
-          <p>Hotline: 1900-xxxx | support@vexeviet.com</p>
-        </div>
-      </article>
+      <TicketBoardingActions
+        booking={booking}
+        routeDetail={routeDetail}
+        qrContainerRef={qrContainerRef}
+        externalOpenQrSignal={qrModalSignal}
+      />
 
       <p className="booking-support no-print">
-        Cần hỗ trợ? Liên hệ <strong>1900-xxxx</strong> hoặc{' '}
-        <a href="mailto:support@vexeviet.com">support@vexeviet.com</a>
+        Cần hỗ trợ? Liên hệ{' '}
+        <a href={`tel:${SUPPORT_HOTLINE_TEL}`}>
+          <strong>{SUPPORT_HOTLINE}</strong>
+        </a>{' '}
+        hoặc <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
       </p>
 
       <style jsx global>{`
@@ -291,5 +305,13 @@ export default function BookingTicketPage() {
         }
       `}</style>
     </FadeIn>
+  );
+}
+
+export default function BookingTicketPage() {
+  return (
+    <Suspense fallback={<TicketSkeleton />}>
+      <BookingTicketContent />
+    </Suspense>
   );
 }

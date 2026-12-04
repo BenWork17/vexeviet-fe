@@ -1,26 +1,31 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PaymentForm } from '@/components/features/booking/PaymentForm/PaymentForm';
 import { SeatHoldExpiredModal } from '@/components/features/booking/SeatHoldExpiredModal';
 import { FadeIn } from '@/components/motion';
-import { initiatePayment } from '@/lib/api/payment';
+import { initiatePayment, VIETQR_SESSION_STORAGE_KEY } from '@/lib/api/payment';
 import { createBooking, generateIdempotencyKey, getBookingById } from '@/lib/api/bookings';
+import { parseApiError } from '@/lib/api/client';
 import { PaymentMethod } from '@/types/payment';
 import { useAppSelector, useAppDispatch } from '@/lib/hooks/redux';
 import { useSeatHold } from '@/lib/hooks/useSeatHold';
 import {
   selectBooking,
   setBookingId,
-  setPickupPoint,
-  setDropoffPoint,
   clearHoldInfo,
   hydrateBooking,
   loadBookingContext,
 } from '@/store/slices/bookingSlice';
 import type { PassengerInfo } from '@/components/features/booking/PassengerInfoForm';
-import { AlertCircle, ArrowLeft, MapPin, Ticket } from 'lucide-react';
+import {
+  composeBookingNotes,
+  splitVietnameseFullName,
+} from '@/components/features/booking/passenger-utils';
+import { formatLocalDateYmd } from '@/components/features/booking/Ticket/ticket-utils';
+import { AlertCircle, ArrowLeft, Ticket } from 'lucide-react';
 
 function PaymentPageContent() {
   const router = useRouter();
@@ -32,24 +37,26 @@ function PaymentPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [showExpiredModal, setShowExpiredModal] = useState(false);
   const idempotencyKeyRef = useRef(generateIdempotencyKey());
-  const createdBookingRef = useRef<{ bookingId: string; totalAmount: number } | null>(null);
+  const createdBookingRef = useRef<{
+    bookingId: string;
+    bookingCode?: string;
+    totalAmount: number;
+  } | null>(null);
 
   const queryBookingId = searchParams.get('bookingId') || searchParams.get('id');
 
-  // Use the seat hold hook (no 1Hz re-renders; CountdownTimer handles display)
   const {
     holdId,
     expiresAt,
     isExpired,
     release,
-    clearHold
+    clearHold,
   } = useSeatHold({
     onExpire: () => {
       setShowExpiredModal(true);
     },
   });
 
-  // Load passenger info from session storage
   const [passengerInfo, setPassengerInfo] = useState<PassengerInfo | null>(null);
   useEffect(() => {
     const stored = sessionStorage.getItem('vexeviet_passenger_info');
@@ -62,12 +69,10 @@ function PaymentPageContent() {
     }
   }, []);
 
-  // Hydrate booking from query param (?bookingId= / ?id=) or sessionStorage
   useEffect(() => {
     let cancelled = false;
 
     async function hydrate() {
-      // Priority 1: Existing booking ID passed via query param ("Thanh toán ngay" / "Thử lại")
       if (queryBookingId) {
         try {
           setIsHydrating(true);
@@ -77,33 +82,48 @@ function PaymentPageContent() {
 
           if (existing) {
             const seatList =
-              existing.passengers?.map((p: any) => p.seatNumber).filter(Boolean) ||
-              existing.seats ||
-              [];
-            const totalAmount =
-              typeof (existing as any).totalPrice === 'object' && (existing as any).totalPrice !== null
-                ? ((existing as any).totalPrice.amount || (existing as any).totalPrice.total || 0)
-                : existing.totalAmount || (existing as any).totalPrice || 0;
+              existing.seats && existing.seats.length > 0
+                ? existing.seats
+                : existing.passengers?.map((p) => p.seatNumber).filter(Boolean) || [];
+            const totalAmount = existing.totalAmount || 0;
+            const resolvedId = existing.id || existing.bookingId || queryBookingId;
 
             createdBookingRef.current = {
-              bookingId: existing.id || queryBookingId,
+              bookingId: resolvedId,
+              bookingCode: existing.bookingCode,
               totalAmount,
             };
 
             dispatch(
               hydrateBooking({
-                bookingId: existing.id || queryBookingId,
+                bookingId: resolvedId,
                 currentRoute: {
                   id: existing.routeId || existing.route?.id || '',
                   price: seatList.length > 0 ? Math.round(totalAmount / seatList.length) : totalAmount,
                   busType: existing.route?.busType || 'STANDARD',
-                  from: existing.route?.origin || '',
-                  to: existing.route?.destination || '',
-                  departureTime: existing.route?.departureTime || new Date().toISOString(),
+                  from: existing.route?.origin || existing.route?.departureLocation || '',
+                  to: existing.route?.destination || existing.route?.arrivalLocation || '',
+                  departureTime: existing.route?.departureTime || existing.departureDate || '',
+                  pickupPoints: existing.route?.pickupPoints?.map((p, i) => ({
+                    id: p.id || `p-${i + 1}`,
+                    time: p.time,
+                    location: p.location,
+                    address: p.address,
+                  })),
+                  dropoffPoints: existing.route?.dropoffPoints?.map((p, i) => ({
+                    id: p.id || `d-${i + 1}`,
+                    time: p.time,
+                    location: p.location,
+                    address: p.address,
+                  })),
                 },
                 selectedSeats: seatList.length > 0 ? seatList : ['1'],
                 passengerCount: seatList.length || 1,
                 totalPrice: totalAmount,
+                promoCode: undefined,
+                discount: 0,
+                pickupPointId: existing.pickupPointId || undefined,
+                dropoffPointId: existing.dropoffPointId || undefined,
                 step: 'payment',
               })
             );
@@ -112,12 +132,16 @@ function PaymentPageContent() {
           }
         } catch (err) {
           if (!cancelled) {
-            setError(err instanceof Error ? err.message : 'Không thể tải thông tin đặt vé');
+            const parsed = parseApiError(err);
+            setError(
+              parsed.requestId
+                ? `${parsed.message} (Mã tham chiếu: ${parsed.requestId})`
+                : parsed.message
+            );
           }
         }
       }
 
-      // Priority 2: Restore in-progress booking from sessionStorage after F5
       if (!booking.currentRoute || booking.selectedSeats.length === 0) {
         const persisted = loadBookingContext();
         if (persisted?.currentRoute && persisted.selectedSeats && persisted.selectedSeats.length > 0) {
@@ -125,14 +149,14 @@ function PaymentPageContent() {
           if (persisted.bookingId) {
             createdBookingRef.current = {
               bookingId: persisted.bookingId,
-              totalAmount: persisted.totalPrice,
+              totalAmount: Math.max(0, persisted.totalPrice - (persisted.discount || 0)),
             };
           }
         }
       } else if (booking.bookingId && !createdBookingRef.current) {
         createdBookingRef.current = {
           bookingId: booking.bookingId,
-          totalAmount: booking.totalPrice,
+          totalAmount: Math.max(0, booking.totalPrice - (booking.discount || 0)),
         };
       }
 
@@ -141,20 +165,18 @@ function PaymentPageContent() {
       }
     }
 
-    hydrate();
+    void hydrate();
     return () => {
       cancelled = true;
     };
   }, [queryBookingId, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Check for expired hold on mount (skip when paying an already-created booking via query param)
   useEffect(() => {
     if (!queryBookingId && isExpired && holdId) {
       setShowExpiredModal(true);
     }
   }, [isExpired, holdId, queryBookingId]);
 
-  // Handle return to seat selection
   const handleReturnToSeatSelection = useCallback(async () => {
     try {
       await release();
@@ -167,7 +189,6 @@ function PaymentPageContent() {
     router.push('/search');
   }, [release, clearHold, dispatch, router]);
 
-  // Handle hold expiration during payment
   const handleHoldExpire = useCallback(() => {
     if (!isProcessing && !queryBookingId) {
       setShowExpiredModal(true);
@@ -182,7 +203,6 @@ function PaymentPageContent() {
     );
   }
 
-  // Validate booking state
   if (!booking.currentRoute || booking.selectedSeats.length === 0) {
     return (
       <div className="booking-state-page">
@@ -212,6 +232,18 @@ function PaymentPageContent() {
   const dropoffPoints = booking.currentRoute.dropoffPoints || [];
   const selectedPickupId = booking.pickupPointId || pickupPoints[0]?.id || 'p1';
   const selectedDropoffId = booking.dropoffPointId || dropoffPoints[0]?.id || 'd1';
+  const selectedPickup = pickupPoints.find((p) => p.id === selectedPickupId);
+  const selectedDropoff = dropoffPoints.find((p) => p.id === selectedDropoffId);
+
+  const pickupSummary = selectedPickup
+    ? `${selectedPickup.time ? `${selectedPickup.time} · ` : ''}${selectedPickup.location}`
+    : undefined;
+  const dropoffSummary = selectedDropoff
+    ? `${selectedDropoff.time ? `${selectedDropoff.time} · ` : ''}${selectedDropoff.location}`
+    : undefined;
+
+  const discount = queryBookingId ? 0 : Math.min(booking.totalPrice, Math.max(0, booking.discount || 0));
+  const displayedAmount = Math.max(0, booking.totalPrice - discount);
 
   const handlePaymentMethodSelect = async (method: PaymentMethod) => {
     if (isProcessing) return;
@@ -225,19 +257,21 @@ function PaymentPageContent() {
     setError(null);
 
     try {
-      // Step 1: Reuse existing bookingId if already created (prevents duplicate bookings on retry)
       let activeBookingId = createdBookingRef.current?.bookingId || booking.bookingId;
-      let payableAmount = createdBookingRef.current?.totalAmount || booking.totalPrice;
+      let activeBookingCode = createdBookingRef.current?.bookingCode;
+      let payableAmount = createdBookingRef.current?.totalAmount || displayedAmount;
 
       if (!activeBookingId) {
+        if (!passengerInfo?.email?.trim() || !passengerInfo?.phone?.trim()) {
+          setIsProcessing(false);
+          setError('Thiếu thông tin liên hệ hành khách. Vui lòng quay lại bước Thông tin hành khách để hoàn tất.');
+          return;
+        }
+
         const seatLabels = booking.heldSeats.length > 0 ? booking.heldSeats : booking.selectedSeats;
+        const departureDate = formatLocalDateYmd(booking.currentRoute!.departureTime, true);
 
-        const departureDate: string = booking.currentRoute!.departureTime
-          ? new Date(booking.currentRoute!.departureTime).toISOString().split('T')[0]!
-          : new Date().toISOString().split('T')[0]!;
-
-        // Build passengers array from form data stored in sessionStorage
-        const passengers = passengerInfo?.passengers
+        const passengers = passengerInfo.passengers?.length
           ? passengerInfo.passengers.map((p) => ({
               firstName: p.firstName,
               lastName: p.lastName,
@@ -246,11 +280,20 @@ function PaymentPageContent() {
               dateOfBirth: p.dateOfBirth || undefined,
             }))
           : seatLabels.map((seatNumber) => {
-              const nameParts = (passengerInfo?.fullName || 'Guest').split(' ');
-              const lastName = nameParts[0] || '';
-              const firstName = nameParts.slice(1).join(' ') || nameParts[0] || '';
-              return { firstName, lastName, seatNumber };
+              const { lastName, firstName } = splitVietnameseFullName(
+                passengerInfo.fullName || 'Khách hàng'
+              );
+              return { firstName: firstName || 'Khách hàng', lastName, seatNumber };
             });
+
+        const composedNotes =
+          booking.notes ||
+          composeBookingNotes(passengerInfo.notes, {
+            enabled: Boolean(passengerInfo.vatInvoice),
+            companyName: passengerInfo.vatCompanyName,
+            taxCode: passengerInfo.vatTaxCode,
+            email: passengerInfo.vatEmail,
+          });
 
         const bookingResponse = await createBooking({
           routeId: booking.currentRoute!.id,
@@ -260,43 +303,80 @@ function PaymentPageContent() {
           pickupPointId: selectedPickupId,
           dropoffPointId: selectedDropoffId,
           contactInfo: {
-            email: passengerInfo?.email || '',
-            phone: passengerInfo?.phone || '',
-            fullName: passengerInfo?.fullName || '',
+            email: passengerInfo.email.trim(),
+            phone: passengerInfo.phone.trim(),
+            fullName: passengerInfo.fullName?.trim() || '',
           },
+          ...(booking.promoCode ? { promoCode: booking.promoCode } : {}),
           idempotencyKey: idempotencyKeyRef.current,
-          notes: '',
+          notes: composedNotes,
         });
 
         activeBookingId = bookingResponse.bookingId;
-        payableAmount = bookingResponse.totalAmount || booking.totalPrice;
+        activeBookingCode = bookingResponse.bookingCode;
+        payableAmount =
+          bookingResponse.totalAmount ??
+          bookingResponse.totalPrice?.amount ??
+          bookingResponse.totalPrice?.breakdown?.total ??
+          displayedAmount;
+
         createdBookingRef.current = {
           bookingId: activeBookingId,
+          bookingCode: activeBookingCode,
           totalAmount: payableAmount,
         };
 
-        // Store bookingId in Redux + sessionStorage so retries reuse it
         dispatch(setBookingId(activeBookingId));
       }
 
-      // Step 2: Create payment (POST /payments) → get VNPay URL
       const paymentResponse = await initiatePayment(
         activeBookingId,
         method,
-        payableAmount,
+        payableAmount
       );
 
+      if (method === 'BANK_TRANSFER') {
+        const paymentId = paymentResponse.paymentId || paymentResponse.transactionId;
+        try {
+          sessionStorage.setItem(
+            VIETQR_SESSION_STORAGE_KEY,
+            JSON.stringify({
+              paymentId,
+              transactionRef: paymentResponse.transactionId,
+              bookingId: activeBookingId,
+              bookingCode: activeBookingCode,
+              amount: payableAmount,
+              expiredAt: paymentResponse.expiredAt || paymentResponse.vietqr?.expiresAt,
+              vietqr: paymentResponse.vietqr,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors; VietQR page also hydrates via GET /payments/:id
+        }
+
+        const qs = new URLSearchParams();
+        if (paymentId) qs.set('paymentId', paymentId);
+        qs.set('bookingId', activeBookingId);
+        if (paymentResponse.transactionId) {
+          qs.set('transactionRef', paymentResponse.transactionId);
+        }
+        router.push(`/booking/payment/vietqr?${qs.toString()}`);
+        return;
+      }
+
       if (paymentResponse.success && paymentResponse.paymentUrl) {
-        // Redirect browser to VNPay (NOT iframe!)
         window.location.href = paymentResponse.paymentUrl;
       } else {
         throw new Error('Không nhận được link thanh toán từ server');
       }
     } catch (err) {
       setIsProcessing(false);
-      const errorMessage = err instanceof Error ? err.message : 'Có lỗi xảy ra khi xử lý thanh toán';
+      const parsed = parseApiError(err);
+      const errorMessage =
+        parsed.requestId && !parsed.message.includes(parsed.requestId)
+          ? `${parsed.message} (Mã tham chiếu: ${parsed.requestId})`
+          : parsed.message;
       setError(errorMessage);
-      // Only rotate idempotency key if createBooking itself failed before returning a bookingId
       if (!createdBookingRef.current?.bookingId) {
         idempotencyKeyRef.current = generateIdempotencyKey();
       }
@@ -307,17 +387,17 @@ function PaymentPageContent() {
     <>
       <FadeIn className="booking-container">
         {!queryBookingId && (
-          <button type="button" onClick={() => router.back()} className="booking-back-link">
+          <Link href="/booking/passenger-info" className="booking-back-link">
             <ArrowLeft size={16} aria-hidden="true" />
-            Quay lại thông tin hành khách
-          </button>
+            Quay lại thông tin hành khách &amp; điểm đón trả
+          </Link>
         )}
 
         <div className="booking-panel-head">
           <div>
             <h1 className="booking-title">Thanh toán</h1>
             <p className="booking-subtitle">
-              Kiểm tra thông tin chuyến đi và chọn phương thức thanh toán.
+              Kiểm tra thông tin chuyến đi, điểm đón trả đã chọn và hoàn tất thanh toán an toàn.
             </p>
           </div>
         </div>
@@ -332,53 +412,6 @@ function PaymentPageContent() {
           </div>
         ) : null}
 
-        {(pickupPoints.length > 0 || dropoffPoints.length > 0) && !createdBookingRef.current?.bookingId && (
-          <div className="booking-panel booking-panel--paper mb-6">
-            <h2 className="booking-section-title mb-3 flex items-center gap-2">
-              <MapPin size={18} aria-hidden="true" />
-              Điểm đón &amp; điểm trả
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {pickupPoints.length > 0 && (
-                <label className="booking-field">
-                  <span className="booking-field-label">Điểm đón</span>
-                  <select
-                    value={selectedPickupId}
-                    onChange={(e) => dispatch(setPickupPoint(e.target.value))}
-                    disabled={isProcessing}
-                    className="booking-input h-[42px] w-full rounded-md border border-input bg-field px-3 text-sm font-semibold text-foreground"
-                  >
-                    {pickupPoints.map((point) => (
-                      <option key={point.id} value={point.id}>
-                        {point.time ? `${point.time} · ` : ''}{point.location}
-                        {point.address ? ` (${point.address})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {dropoffPoints.length > 0 && (
-                <label className="booking-field">
-                  <span className="booking-field-label">Điểm trả</span>
-                  <select
-                    value={selectedDropoffId}
-                    onChange={(e) => dispatch(setDropoffPoint(e.target.value))}
-                    disabled={isProcessing}
-                    className="booking-input h-[42px] w-full rounded-md border border-input bg-field px-3 text-sm font-semibold text-foreground"
-                  >
-                    {dropoffPoints.map((point) => (
-                      <option key={point.id} value={point.id}>
-                        {point.time ? `${point.time} · ` : ''}{point.location}
-                        {point.address ? ` (${point.address})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-          </div>
-        )}
-
         <div className="booking-panel booking-panel--paper">
           <PaymentForm
             bookingId={booking.bookingId || holdId || ''}
@@ -391,14 +424,19 @@ function PaymentPageContent() {
               busType: booking.currentRoute.busType,
             }}
             passengerCount={booking.selectedSeats.length}
-            amount={booking.totalPrice}
+            amount={displayedAmount}
+            subtotal={discount > 0 ? booking.totalPrice : undefined}
+            promoCode={discount > 0 ? booking.promoCode : undefined}
+            discount={discount}
+            pickupSummary={pickupSummary}
+            dropoffSummary={dropoffSummary}
+            canChangeStopPoints={!queryBookingId && !createdBookingRef.current?.bookingId}
             onMethodSelect={handlePaymentMethodSelect}
             isProcessing={isProcessing}
           />
         </div>
       </FadeIn>
 
-      {/* Expired Modal */}
       <SeatHoldExpiredModal
         isOpen={showExpiredModal}
         onReturnToSeatSelection={handleReturnToSeatSelection}

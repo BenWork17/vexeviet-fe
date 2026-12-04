@@ -214,3 +214,80 @@ export async function getCities(): Promise<City[]> {
   const response = await apiClient.get<ApiResponse<City[]>>(API_ENDPOINTS.CITIES);
   return response.data.data;
 }
+
+export interface MinPriceDayItem {
+  date: string;
+  minPrice: number | null;
+  routeCount: number;
+}
+
+export interface RouteMinPricesResponse {
+  origin: string;
+  destination: string;
+  centerDate: string;
+  days: MinPriceDayItem[];
+}
+
+interface RawMinPricesEnvelope {
+  data?: {
+    origin?: string;
+    destination?: string;
+    centerDate?: string;
+    days?: Array<{
+      date?: string;
+      minPrice?: number | string | null;
+      routeCount?: number;
+    }>;
+  };
+  days?: Array<{
+    date?: string;
+    minPrice?: number | string | null;
+    routeCount?: number;
+  }>;
+}
+
+export async function getRouteMinPrices(params: {
+  origin: string;
+  destination: string;
+  date: string;
+  days?: number;
+}): Promise<RouteMinPricesResponse> {
+  const response = await apiClient.get<RawMinPricesEnvelope>('/routes/min-prices', {
+    params: {
+      origin: params.origin,
+      destination: params.destination,
+      date: params.date,
+      days: params.days ?? 7,
+    },
+  });
+
+  const payload = response.data?.data;
+  const rawDays = Array.isArray(payload?.days)
+    ? payload.days
+    : Array.isArray(response.data?.days)
+      ? response.data.days
+      : [];
+
+  const normalizedDays: MinPriceDayItem[] = rawDays
+    .filter((item): item is NonNullable<typeof item> => Boolean(item && typeof item.date === 'string'))
+    .map((item) => {
+      const numericPrice =
+        typeof item.minPrice === 'number'
+          ? item.minPrice
+          : typeof item.minPrice === 'string' && item.minPrice.trim() !== ''
+            ? Number(item.minPrice)
+            : null;
+      return {
+        date: item.date!,
+        minPrice: numericPrice !== null && Number.isFinite(numericPrice) ? numericPrice : null,
+        routeCount: typeof item.routeCount === 'number' && Number.isFinite(item.routeCount) ? item.routeCount : 0,
+      };
+    });
+
+  return {
+    origin: payload?.origin ?? params.origin,
+    destination: payload?.destination ?? params.destination,
+    centerDate: payload?.centerDate ?? params.date,
+    days: normalizedDays,
+  };
+}

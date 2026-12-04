@@ -6,10 +6,12 @@ import type { MapRef } from '@/components/ui/map';
 import {
   buildGoogleStreetViewEmbedUrl,
   buildGoogleStreetViewExternalUrl,
-  buildSearchRouteUrl,
-  buildTravelPlannerUrl,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
+import {
+  buildExploreSearchUrl,
+  buildExploreTravelUrl,
+} from '../hooks/useExploreStorage';
 import {
   normalizeAngle360,
   resolveVantagePoints,
@@ -30,6 +32,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
   // Street View state
   const [svResetCounter, setSvResetCounter] = useState<number>(0);
   const [svLoading, setSvLoading] = useState<boolean>(true);
+  const [svTimedOut, setSvTimedOut] = useState<boolean>(false);
   const [miniMapExpanded, setMiniMapExpanded] = useState<boolean>(false);
   const [miniMapPinned, setMiniMapPinned] = useState<boolean>(false);
 
@@ -49,6 +52,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
   const dragStartRef = useRef<{ x: number; y: number; startYaw: number; startPitch: number } | null>(
     null,
   );
+  const sphereStageRef = useRef<HTMLDivElement | null>(null);
 
   // Flycam 3D Map state
   const [basemapMode, setBasemapMode] = useState<BasemapStyleMode>('satellite');
@@ -68,6 +72,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
     if (!first) return;
     setSelectedVantageIndex(0);
     setSvLoading(true);
+    setSvTimedOut(false);
     setSvResetCounter((c) => c + 1);
     setYaw(normalizeAngle360(first.streetViewHeading ?? first.bearing ?? 0));
     setSpherePitch(first.streetViewPitch ?? 0);
@@ -82,6 +87,36 @@ export function useCameraChoreography(destination: ExploreDestination) {
     setSphereImgSrc(activeVantage.panorama360Url || activeVantage.imageUrl);
   }, [activeVantage.panorama360Url, activeVantage.imageUrl]);
 
+  // Fallback timeout if Street View iframe takes too long or is blocked by network/policy
+  useEffect(() => {
+    if (cameraMode !== 'streetview' || !svLoading) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setSvLoading(false);
+      setSvTimedOut(true);
+    }, 5500);
+    return () => window.clearTimeout(timeoutId);
+  }, [cameraMode, svLoading, activeVantage.id, svResetCounter]);
+
+  // Attach non-passive wheel listener for smooth zoom without React passive-listener console warnings
+  useEffect(() => {
+    if (cameraMode !== 'sphere-360') return undefined;
+    const el = sphereStageRef.current;
+    if (!el) return undefined;
+
+    const handleNativeWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      setFovZoom((prev) => {
+        const next = prev - event.deltaY * 0.0008;
+        return Math.max(1.08, Math.min(2.1, Number(next.toFixed(2))));
+      });
+    };
+
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleNativeWheel);
+    };
+  }, [cameraMode]);
+
   const handleSelectVantage = useCallback(
     (index: number) => {
       const safeIndex = ((index % vantagePoints.length) + vantagePoints.length) % vantagePoints.length;
@@ -93,6 +128,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
 
       setSelectedVantageIndex(safeIndex);
       setSvLoading(true);
+      setSvTimedOut(false);
       setYaw(normalizeAngle360(target.streetViewHeading ?? target.bearing ?? 0));
       setSpherePitch(target.streetViewPitch ?? 0);
       setMapPitch(target.pitch || 65);
@@ -170,17 +206,34 @@ export function useCameraChoreography(destination: ExploreDestination) {
     dragStartRef.current = null;
   };
 
-  const handleSphereWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setFovZoom((prev) => {
-      const next = prev - e.deltaY * 0.0008;
-      return Math.max(1.08, Math.min(2.1, Number(next.toFixed(2))));
-    });
-  };
+  const handleSphereKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setIsAutoPanning(false);
+      setYaw((prev) => normalizeAngle360(prev - 12));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setIsAutoPanning(false);
+      setYaw((prev) => normalizeAngle360(prev + 12));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSpherePitch((prev) => Math.max(-28, prev - 5));
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSpherePitch((prev) => Math.min(28, prev + 5));
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      setFovZoom((z) => Math.min(2.1, Number((z + 0.15).toFixed(2))));
+    } else if (e.key === '-') {
+      e.preventDefault();
+      setFovZoom((z) => Math.max(1.08, Number((z - 0.15).toFixed(2))));
+    }
+  }, []);
 
   const handleResetView = () => {
     if (cameraMode === 'streetview') {
       setSvLoading(true);
+      setSvTimedOut(false);
       setSvResetCounter((c) => c + 1);
     } else if (cameraMode === 'sphere-360') {
       setIsAutoPanning(false);
@@ -231,8 +284,8 @@ export function useCameraChoreography(destination: ExploreDestination) {
 
   const svEmbedUrl = useMemo(() => buildGoogleStreetViewEmbedUrl(activeVantage), [activeVantage]);
   const svExternalUrl = useMemo(() => buildGoogleStreetViewExternalUrl(activeVantage), [activeVantage]);
-  const searchUrl = buildSearchRouteUrl(destination);
-  const travelUrl = buildTravelPlannerUrl(destination);
+  const searchUrl = buildExploreSearchUrl(destination.province, destination.suggestedOrigin);
+  const travelUrl = buildExploreTravelUrl(destination.province, destination.suggestedOrigin);
   const stripTranslatePercent = -(normalizeAngle360(yaw) / 360) * 100;
 
   return {
@@ -246,6 +299,8 @@ export function useCameraChoreography(destination: ExploreDestination) {
     svResetCounter,
     svLoading,
     setSvLoading,
+    svTimedOut,
+    setSvTimedOut,
     miniMapExpanded,
     setMiniMapExpanded,
     miniMapPinned,
@@ -276,11 +331,12 @@ export function useCameraChoreography(destination: ExploreDestination) {
     setActiveHotspotId,
     mapRef,
     miniMapRef,
+    sphereStageRef,
     handleSelectVantage,
     handleSpherePointerDown,
     handleSpherePointerMove,
     handleSpherePointerUp,
-    handleSphereWheel,
+    handleSphereKeyDown,
     handleResetView,
     highlightHotspots,
     mapStyles,

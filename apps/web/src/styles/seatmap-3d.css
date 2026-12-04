@@ -1,0 +1,1715 @@
+/* ==========================================================================
+   VeXeViet — Interactive 3D Bus Seat & 2-Deck Sleeper Cabin Engine
+   Pure hardware-accelerated CSS 3D (perspective + preserve-3d), zero WebGL deps
+   ========================================================================== */
+
+.sm3d-root {
+  --sm3d-bg-top: #f8f5f0;
+  --sm3d-bg-bottom: #ebe4da;
+  --sm3d-grid: rgba(15, 23, 42, 0.055);
+  --sm3d-chassis: #e2dbd0;
+  --sm3d-chassis-wall: #c7bdb0;
+  --sm3d-chassis-deep: #a99d8d;
+  --sm3d-floor: #f7f4ef;
+  --sm3d-floor-upper: rgba(251, 249, 245, 0.94);
+  --sm3d-aisle: #e7dfd4;
+  --sm3d-aisle-led: rgba(249, 115, 22, 0.55);
+  --sm3d-window-glass: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(255, 255, 255, 0.55) 45%, rgba(56, 189, 248, 0.18));
+  --sm3d-window-frame: #334155;
+  --sm3d-cab-bg: linear-gradient(180deg, #1e293b 0%, #334155 100%);
+  --sm3d-hud-bg: rgba(255, 255, 255, 0.92);
+  --sm3d-hud-border: rgba(15, 23, 42, 0.1);
+  --sm3d-text: #0f172a;
+  --sm3d-text-muted: #475569;
+
+  /* Seat state palettes */
+  --sm3d-seat-avail-top: #ffffff;
+  --sm3d-seat-avail-mid: #f1ede6;
+  --sm3d-seat-avail-side: #d8cfc3;
+  --sm3d-seat-avail-back: #e6dfd5;
+  --sm3d-seat-avail-border: #c9bfb2;
+  --sm3d-seat-avail-ink: #1e293b;
+
+  --sm3d-seat-vip-top: #fff7ed;
+  --sm3d-seat-vip-mid: #ffedd5;
+  --sm3d-seat-vip-side: #fdba74;
+  --sm3d-seat-vip-back: #fed7aa;
+  --sm3d-seat-vip-border: #fb923c;
+  --sm3d-seat-vip-ink: #9a3412;
+
+  --sm3d-seat-sel-top: #f97316;
+  --sm3d-seat-sel-mid: #ea580c;
+  --sm3d-seat-sel-side: #c2410c;
+  --sm3d-seat-sel-back: #fb923c;
+  --sm3d-seat-sel-border: #9a3412;
+  --sm3d-seat-sel-ink: #ffffff;
+
+  --sm3d-seat-booked-top: #e2e8f0;
+  --sm3d-seat-booked-mid: #cbd5e1;
+  --sm3d-seat-booked-side: #94a3b8;
+  --sm3d-seat-booked-back: #cbd5e1;
+  --sm3d-seat-booked-border: #94a3b8;
+  --sm3d-seat-booked-ink: #64748b;
+
+  --sm3d-seat-held-top: #fef3c7;
+  --sm3d-seat-held-mid: #fde68a;
+  --sm3d-seat-held-side: #f59e0b;
+  --sm3d-seat-held-back: #fcd34d;
+  --sm3d-seat-held-border: #d97706;
+  --sm3d-seat-held-ink: #92400e;
+
+  --sm3d-seat-blocked-top: #fee2e2;
+  --sm3d-seat-blocked-mid: #fecaca;
+  --sm3d-seat-blocked-side: #f87171;
+  --sm3d-seat-blocked-back: #fca5a5;
+  --sm3d-seat-blocked-border: #dc2626;
+  --sm3d-seat-blocked-ink: #991b1b;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--sm3d-text);
+}
+
+.dark .sm3d-root {
+  --sm3d-bg-top: #1c1917;
+  --sm3d-bg-bottom: #120f0d;
+  --sm3d-grid: rgba(255, 250, 245, 0.055);
+  --sm3d-chassis: #2c2622;
+  --sm3d-chassis-wall: #3d3530;
+  --sm3d-chassis-deep: #1a1613;
+  --sm3d-floor: #26211d;
+  --sm3d-floor-upper: rgba(42, 36, 32, 0.94);
+  --sm3d-aisle: #1d1916;
+  --sm3d-aisle-led: rgba(251, 146, 60, 0.65);
+  --sm3d-window-frame: #52463e;
+  --sm3d-cab-bg: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  --sm3d-hud-bg: rgba(31, 27, 24, 0.92);
+  --sm3d-hud-border: rgba(255, 250, 245, 0.12);
+  --sm3d-text: #fffaf5;
+  --sm3d-text-muted: #d6ccc2;
+
+  --sm3d-seat-avail-top: #352f2a;
+  --sm3d-seat-avail-mid: #2a2521;
+  --sm3d-seat-avail-side: #1d1916;
+  --sm3d-seat-avail-back: #443b34;
+  --sm3d-seat-avail-border: #5c5047;
+  --sm3d-seat-avail-ink: #fffaf5;
+
+  --sm3d-seat-vip-top: #442a18;
+  --sm3d-seat-vip-mid: #3a2313;
+  --sm3d-seat-vip-side: #7c2d12;
+  --sm3d-seat-vip-back: #5a341b;
+  --sm3d-seat-vip-border: #fb923c;
+  --sm3d-seat-vip-ink: #fed7aa;
+
+  --sm3d-seat-booked-top: #262930;
+  --sm3d-seat-booked-mid: #1f2228;
+  --sm3d-seat-booked-side: #15171c;
+  --sm3d-seat-booked-back: #2d313a;
+  --sm3d-seat-booked-border: #3f4552;
+  --sm3d-seat-booked-ink: #8a94a6;
+
+  --sm3d-seat-held-top: #422e0e;
+  --sm3d-seat-held-mid: #33230a;
+  --sm3d-seat-held-side: #854d0e;
+  --sm3d-seat-held-back: #523911;
+  --sm3d-seat-held-border: #f59e0b;
+  --sm3d-seat-held-ink: #fde68a;
+}
+
+/* ── Mode Switcher Bar (2D / 3D Cabin) ───────────────────────────────────── */
+
+.sm3d-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.sm3d-mode-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sm3d-mode-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--ink-deep);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.sm3d-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary-deep);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.sm3d-mode-sub {
+  margin: 0;
+  color: var(--slate);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.sm3d-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.sm3d-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--charcoal);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.sm3d-segmented-btn:hover:not(.is-active) {
+  background: var(--muted);
+  color: var(--ink-deep);
+}
+
+.sm3d-segmented-btn.is-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.28);
+}
+
+/* ── Top Controls Toolbar ────────────────────────────────────────────────── */
+
+.sm3d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sm3d-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.sm3d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--charcoal);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sm3d-pill:hover {
+  border-color: var(--primary-soft);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.sm3d-pill.is-active {
+  border-color: var(--primary-deep);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.sm3d-pill--icon {
+  min-width: 32px;
+  padding: 4px 7px;
+  justify-content: center;
+}
+
+/* ── 3D Stage & Viewport ─────────────────────────────────────────────────── */
+
+.sm3d-viewport {
+  position: relative;
+  width: 100%;
+  height: 540px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 42%, rgba(255, 255, 255, 0.72), transparent 72%),
+    linear-gradient(180deg, var(--sm3d-bg-top) 0%, var(--sm3d-bg-bottom) 100%);
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+.dark .sm3d-viewport {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 42%, rgba(251, 146, 60, 0.08), transparent 72%),
+    linear-gradient(180deg, var(--sm3d-bg-top) 0%, var(--sm3d-bg-bottom) 100%);
+}
+
+.sm3d-viewport.is-compact {
+  height: 410px;
+}
+
+.sm3d-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.sm3d-viewport:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring-focus);
+  border-color: var(--primary);
+}
+
+/* Subtle architectural floor grid */
+.sm3d-grid-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--sm3d-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sm3d-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 50% 50%, black 42%, transparent 82%);
+}
+
+/* Perspective camera container (NO overflow:hidden inside preserve-3d!) */
+.sm3d-scene {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1280px;
+  perspective-origin: 50% 47%;
+}
+
+.sm3d-bus-assembly {
+  position: relative;
+  transform-style: preserve-3d;
+  transform:
+    translate3d(var(--sm3d-tx, 0px), var(--sm3d-ty, 0px), 0px)
+    scale(var(--sm3d-zoom, 0.92))
+    rotateX(var(--sm3d-pitch, 50deg))
+    rotateZ(var(--sm3d-yaw, -24deg));
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.sm3d-viewport.is-dragging .sm3d-bus-assembly {
+  transition: none;
+}
+
+/* Soft ambient shadow cast onto studio floor */
+.sm3d-floor-shadow {
+  position: absolute;
+  inset: -14px;
+  border-radius: 36px;
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0.08) 58%, transparent 78%);
+  transform: translateZ(-14px);
+  pointer-events: none;
+}
+
+.dark .sm3d-floor-shadow {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.2) 58%, transparent 78%);
+}
+
+/* ── 3D Bus Deck Slab & Volumetric Chassis ───────────────────────────────── */
+
+.sm3d-deck-layer {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease;
+}
+
+.sm3d-deck-layer--upper {
+  position: absolute;
+  inset: 0;
+}
+
+.sm3d-deck-layer.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sm3d-deck-layer.is-dimmed {
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.sm3d-deck-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 20px;
+  border-radius: 26px 26px 18px 18px;
+  border: 2px solid var(--sm3d-chassis-wall);
+  background: var(--sm3d-floor);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    0 1px 0 var(--sm3d-chassis-wall),
+    0 2px 0 var(--sm3d-chassis-wall),
+    0 4px 0 var(--sm3d-chassis-deep),
+    0 7px 0 var(--sm3d-chassis-deep),
+    0 12px 24px rgba(15, 23, 42, 0.16);
+  transform-style: preserve-3d;
+}
+
+.sm3d-deck-shell--upper {
+  background: var(--sm3d-floor-upper);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--sm3d-chassis-wall));
+}
+
+/* Panoramic side window walls rising vertically from chassis edges */
+.sm3d-side-wall {
+  position: absolute;
+  top: 26px;
+  bottom: 22px;
+  width: 24px;
+  border-radius: 4px;
+  background: var(--sm3d-window-glass);
+  border-top: 3px solid var(--sm3d-window-frame);
+  border-bottom: 3px solid var(--sm3d-chassis-deep);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+.sm3d-side-wall--left {
+  left: -2px;
+  transform-origin: left center;
+  transform: rotateY(-90deg);
+}
+
+.sm3d-side-wall--right {
+  right: -2px;
+  transform-origin: right center;
+  transform: rotateY(90deg);
+}
+
+/* Ambient warm cabin LED strip running down both walls */
+.sm3d-led-rail {
+  position: absolute;
+  top: 34px;
+  bottom: 24px;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(249, 115, 22, 0.25), rgba(249, 115, 22, 0.65), rgba(249, 115, 22, 0.25));
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.4);
+  transform: translateZ(2px);
+  pointer-events: none;
+}
+
+.sm3d-led-rail--left {
+  left: 5px;
+}
+
+.sm3d-led-rail--right {
+  right: 5px;
+}
+
+/* Floating deck badge attached to side of each floor */
+.sm3d-deck-tag {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%) translateZ(22px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.28);
+  pointer-events: none;
+}
+
+.sm3d-deck-tag--upper {
+  background: var(--primary-deep);
+}
+
+/* ── Front Bus Windshield, Driver Cabin & Entrance Door ──────────────────── */
+
+.sm3d-front-cab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: 16px 16px 8px 8px;
+  background: var(--sm3d-cab-bg);
+  color: #f8fafc;
+  transform: translateZ(4px);
+  transform-style: preserve-3d;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.24);
+}
+
+/* Angled 3D windshield pane */
+.sm3d-windshield {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -2px;
+  height: 22px;
+  border-radius: 12px 12px 2px 2px;
+  background: linear-gradient(180deg, rgba(186, 230, 253, 0.52) 0%, rgba(14, 165, 233, 0.18) 100%);
+  border: 2px solid #475569;
+  transform-origin: top center;
+  transform: rotateX(72deg);
+  pointer-events: none;
+}
+
+/* Headlight glow dots */
+.sm3d-headlight {
+  position: absolute;
+  top: -4px;
+  width: 18px;
+  height: 5px;
+  border-radius: 999px;
+  background: #fef08a;
+  box-shadow: 0 0 12px 3px rgba(254, 240, 138, 0.72);
+  pointer-events: none;
+}
+
+.sm3d-headlight--left {
+  left: 16px;
+}
+
+.sm3d-headlight--right {
+  right: 16px;
+}
+
+.sm3d-driver-seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #e2e8f0;
+}
+
+.sm3d-door-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px dashed rgba(251, 146, 60, 0.75);
+  background: rgba(249, 115, 22, 0.2);
+  color: #fed7aa;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.sm3d-upper-front {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 6px 10px;
+  border-radius: 12px 12px 6px 6px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary-deep);
+  font-size: 0.72rem;
+  font-weight: 800;
+  transform: translateZ(3px);
+}
+
+/* Rear bulkhead with subtle taillight strip */
+.sm3d-rear-wall {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  padding: 5px 10px;
+  border-radius: 6px 6px 12px 12px;
+  background: var(--sm3d-chassis);
+  color: var(--sm3d-text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transform: translateZ(2px);
+}
+
+.sm3d-taillight {
+  position: absolute;
+  bottom: -3px;
+  width: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+}
+
+.sm3d-taillight--left {
+  left: 14px;
+}
+
+.sm3d-taillight--right {
+  right: 14px;
+}
+
+/* ── Seat Rows & Aisle Runners ───────────────────────────────────────────── */
+
+.sm3d-deck-columns-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--sm3d-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transform: translateZ(1px);
+}
+
+.sm3d-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transform-style: preserve-3d;
+}
+
+.sm3d-rows--sleeper {
+  gap: 12px;
+}
+
+.sm3d-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transform-style: preserve-3d;
+}
+
+.sm3d-row--wide {
+  gap: 12px;
+}
+
+.sm3d-row-num {
+  width: 16px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--sm3d-text-muted);
+  text-align: center;
+  opacity: 0.72;
+  transform: translateZ(1px);
+}
+
+.sm3d-aisle {
+  position: relative;
+  width: 22px;
+  align-self: stretch;
+  border-radius: 4px;
+  background: var(--sm3d-aisle);
+  transform: translateZ(1px);
+}
+
+.sm3d-aisle::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--sm3d-aisle-led);
+  opacity: 0.65;
+}
+
+.sm3d-aisle--wide {
+  width: 30px;
+}
+
+.sm3d-empty-slot {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.sm3d-empty-slot--sleeper {
+  width: 56px;
+  height: 76px;
+}
+
+.sm3d-empty-slot--cabin {
+  width: 72px;
+  height: 82px;
+}
+
+.sm3d-empty-slot--limo {
+  width: 58px;
+  height: 54px;
+}
+
+/* ── Volumetric 3D Seat & Sleeper Berth Pods ─────────────────────────────── */
+
+.sm3d-seat {
+  --s-top: var(--sm3d-seat-avail-top);
+  --s-mid: var(--sm3d-seat-avail-mid);
+  --s-side: var(--sm3d-seat-avail-side);
+  --s-back: var(--sm3d-seat-avail-back);
+  --s-border: var(--sm3d-seat-avail-border);
+  --s-ink: var(--sm3d-seat-avail-ink);
+  --s-elev: 8px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 4px 3px 6px;
+  border: 1.5px solid var(--s-border);
+  border-radius: 8px 8px 6px 6px;
+  background: linear-gradient(180deg, var(--s-top) 0%, var(--s-mid) 100%);
+  color: var(--s-ink);
+  font: inherit;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transform: translateZ(var(--s-elev));
+  transition:
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 170ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+  box-shadow:
+    0 3px 0 var(--s-side),
+    0 5px 0 color-mix(in srgb, var(--s-side) 80%, #0f172a),
+    0 7px 10px rgba(15, 23, 42, 0.16);
+}
+
+/* Variant dimensions */
+.sm3d-seat--vip {
+  width: 48px;
+  height: 48px;
+}
+
+.sm3d-seat--limo {
+  width: 58px;
+  height: 54px;
+  border-radius: 10px 10px 7px 7px;
+}
+
+.sm3d-seat--sleeper {
+  width: 56px;
+  height: 76px;
+  padding: 16px 4px 6px;
+  border-radius: 11px 11px 8px 8px;
+  justify-content: flex-end;
+}
+
+.sm3d-seat--cabin {
+  width: 72px;
+  height: 82px;
+  padding: 18px 6px 8px;
+  border-radius: 12px 12px 9px 9px;
+  justify-content: flex-end;
+}
+
+/* VIP warm tint when available */
+.sm3d-seat.is-vip-tier:not(.is-selected):not(.is-booked):not(.is-held):not(.is-blocked) {
+  --s-top: var(--sm3d-seat-vip-top);
+  --s-mid: var(--sm3d-seat-vip-mid);
+  --s-side: var(--sm3d-seat-vip-side);
+  --s-back: var(--sm3d-seat-vip-back);
+  --s-border: var(--sm3d-seat-vip-border);
+  --s-ink: var(--sm3d-seat-vip-ink);
+}
+
+/* Status color overrides */
+.sm3d-seat.is-selected {
+  --s-top: var(--sm3d-seat-sel-top);
+  --s-mid: var(--sm3d-seat-sel-mid);
+  --s-side: var(--sm3d-seat-sel-side);
+  --s-back: var(--sm3d-seat-sel-back);
+  --s-border: var(--sm3d-seat-sel-border);
+  --s-ink: var(--sm3d-seat-sel-ink);
+  --s-elev: 16px;
+  box-shadow:
+    0 4px 0 var(--s-side),
+    0 7px 0 #7c2d12,
+    0 14px 22px rgba(249, 115, 22, 0.45),
+    0 0 0 2px rgba(251, 146, 60, 0.65);
+}
+
+.sm3d-seat.is-booked {
+  --s-top: var(--sm3d-seat-booked-top);
+  --s-mid: var(--sm3d-seat-booked-mid);
+  --s-side: var(--sm3d-seat-booked-side);
+  --s-back: var(--sm3d-seat-booked-back);
+  --s-border: var(--sm3d-seat-booked-border);
+  --s-ink: var(--sm3d-seat-booked-ink);
+  --s-elev: 4px;
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.sm3d-seat.is-held {
+  --s-top: var(--sm3d-seat-held-top);
+  --s-mid: var(--sm3d-seat-held-mid);
+  --s-side: var(--sm3d-seat-held-side);
+  --s-back: var(--sm3d-seat-held-back);
+  --s-border: var(--sm3d-seat-held-border);
+  --s-ink: var(--sm3d-seat-held-ink);
+  --s-elev: 6px;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.sm3d-seat.is-blocked {
+  --s-top: var(--sm3d-seat-blocked-top);
+  --s-mid: var(--sm3d-seat-blocked-mid);
+  --s-side: var(--sm3d-seat-blocked-side);
+  --s-back: var(--sm3d-seat-blocked-back);
+  --s-border: var(--sm3d-seat-blocked-border);
+  --s-ink: var(--sm3d-seat-blocked-ink);
+  --s-elev: 4px;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* Interactive hover elevation */
+.sm3d-seat:not(:disabled):hover,
+.sm3d-seat:not(:disabled):focus-visible {
+  --s-elev: 18px;
+  border-color: var(--primary);
+  box-shadow:
+    0 4px 0 var(--s-side),
+    0 8px 0 color-mix(in srgb, var(--s-side) 75%, #0f172a),
+    0 16px 24px rgba(249, 115, 22, 0.34);
+  outline: none;
+}
+
+/* ── Extruded 3D Seat Architecture: Backrest, Headrest, Armrests ─────────── */
+
+.sm3d-seat-backrest {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: -1px;
+  height: 22px;
+  border-radius: 6px 6px 3px 3px;
+  border: 1.5px solid var(--s-border);
+  background: linear-gradient(180deg, var(--s-back) 0%, var(--s-side) 100%);
+  transform-origin: bottom center;
+  transform: rotateX(-76deg);
+  pointer-events: none;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.32);
+}
+
+.sm3d-seat--limo .sm3d-seat-backrest {
+  height: 28px;
+  transform: rotateX(-70deg);
+}
+
+.sm3d-seat-headrest {
+  position: absolute;
+  top: 3px;
+  left: 20%;
+  right: 20%;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--s-top) 75%, var(--s-border));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+}
+
+.sm3d-seat-armrest {
+  position: absolute;
+  top: 6px;
+  bottom: 5px;
+  width: 6px;
+  border-radius: 3px;
+  background: var(--s-side);
+  pointer-events: none;
+}
+
+.sm3d-seat-armrest--left {
+  left: -3px;
+  transform-origin: left center;
+  transform: rotateY(-78deg);
+}
+
+.sm3d-seat-armrest--right {
+  right: -3px;
+  transform-origin: right center;
+  transform: rotateY(78deg);
+}
+
+/* ── Sculpted 3D Sleeper Berth & Luxury Cabin Details ────────────────────── */
+
+.sm3d-berth-pillow {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  right: 7px;
+  height: 15px;
+  border-radius: 6px 6px 4px 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  transform: translateZ(5px) rotateX(-14deg);
+  box-shadow: 0 3px 5px rgba(15, 23, 42, 0.14);
+  pointer-events: none;
+}
+
+.sm3d-seat.is-selected .sm3d-berth-pillow {
+  background: linear-gradient(180deg, #fff7ed 0%, #fed7aa 100%);
+}
+
+.sm3d-seat.is-booked .sm3d-berth-pillow {
+  background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
+}
+
+.sm3d-berth-blanket {
+  position: absolute;
+  inset: 22px 3px 3px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--s-top) 88%, var(--s-border)) 0%, var(--s-mid) 100%);
+  border-top: 2px solid color-mix(in srgb, var(--s-border) 55%, transparent);
+  transform: translateZ(2px);
+  pointer-events: none;
+}
+
+.sm3d-cabin-wall {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 16px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--s-back) 90%, #ffffff) 0%, var(--s-side) 100%);
+  border-top: 2px solid var(--s-border);
+  pointer-events: none;
+}
+
+.sm3d-cabin-wall--left {
+  left: -1px;
+  transform-origin: left center;
+  transform: rotateY(-84deg);
+}
+
+.sm3d-cabin-wall--right {
+  right: -1px;
+  transform-origin: right center;
+  transform: rotateY(84deg);
+}
+
+.sm3d-cabin-led {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fde047;
+  box-shadow: 0 0 6px 2px rgba(250, 204, 21, 0.72);
+  transform: translateZ(7px);
+  pointer-events: none;
+}
+
+.sm3d-seat.is-booked .sm3d-cabin-led {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+/* Seat label + price typography sitting cleanly above blanket/cushion */
+.sm3d-seat-code {
+  position: relative;
+  z-index: 2;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  transform: translateZ(4px);
+}
+
+.sm3d-seat.is-booked .sm3d-seat-code {
+  text-decoration: line-through;
+}
+
+.sm3d-seat-price {
+  position: relative;
+  z-index: 2;
+  font-size: 0.64rem;
+  font-weight: 700;
+  opacity: 0.85;
+  line-height: 1;
+  transform: translateZ(4px);
+}
+
+.sm3d-seat-tag {
+  position: relative;
+  z-index: 2;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.12);
+  font-size: 0.56rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  transform: translateZ(4px);
+}
+
+.sm3d-seat.is-selected .sm3d-seat-tag {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Structural support pillars visible in stacked 2-deck mode */
+.sm3d-pillar {
+  position: absolute;
+  width: 6px;
+  height: 124px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.75), rgba(71, 85, 105, 0.45));
+  transform-origin: bottom center;
+  transform: rotateX(-90deg);
+  pointer-events: none;
+}
+
+.sm3d-pillar--fl { top: 20px; left: 4px; }
+.sm3d-pillar--fr { top: 20px; right: 4px; }
+.sm3d-pillar--rl { bottom: 20px; left: 4px; }
+.sm3d-pillar--rr { bottom: 20px; right: 4px; }
+
+/* ── Floating HUD Overlays (outside 3D transform — always crisp!) ────────── */
+
+.sm3d-hud-top-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.sm3d-hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--sm3d-hud-border);
+  border-radius: 999px;
+  background: var(--sm3d-hud-bg);
+  color: var(--sm3d-text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.sm3d-hud-chip--hint {
+  color: var(--sm3d-text-muted);
+  font-weight: 600;
+}
+
+.sm3d-hud-bottom-right {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sm3d-zoom-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sm3d-hud-border);
+  border-radius: 8px;
+  background: var(--sm3d-hud-bg);
+  color: var(--sm3d-text);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(8px);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sm3d-zoom-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary-deep);
+}
+
+/* Floating Seat Inspector Tooltip Card */
+.sm3d-inspector {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 14;
+  min-width: 220px;
+  max-width: 280px;
+  padding: 10px 12px;
+  border: 1px solid var(--sm3d-hud-border);
+  border-radius: 12px;
+  background: var(--sm3d-hud-bg);
+  color: var(--sm3d-text);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.sm3d-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.sm3d-inspector-code {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.sm3d-inspector-status {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.sm3d-inspector-status.is-available {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.sm3d-inspector-status.is-selected {
+  background: rgba(249, 115, 22, 0.16);
+  color: #c2410c;
+}
+
+.sm3d-inspector-status.is-booked {
+  background: rgba(100, 116, 139, 0.18);
+  color: #475569;
+}
+
+.sm3d-inspector-status.is-held {
+  background: rgba(217, 119, 6, 0.18);
+  color: #b45309;
+}
+
+.sm3d-inspector-status.is-blocked {
+  background: rgba(220, 38, 38, 0.16);
+  color: #b91c1c;
+}
+
+.dark .sm3d-inspector-status.is-available { color: #4ade80; }
+.dark .sm3d-inspector-status.is-selected { color: #fdba74; }
+.dark .sm3d-inspector-status.is-booked { color: #cbd5e1; }
+.dark .sm3d-inspector-status.is-held { color: #fbbf24; }
+.dark .sm3d-inspector-status.is-blocked { color: #f87171; }
+
+.sm3d-inspector-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 0.76rem;
+  color: var(--sm3d-text-muted);
+  margin-bottom: 6px;
+}
+
+.sm3d-inspector-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sm3d-hud-border);
+}
+
+.sm3d-inspector-price {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--primary-deep);
+}
+
+.sm3d-inspector-action {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--sm3d-text-muted);
+}
+
+/* Bottom Footer Bar inside 3D Module */
+.sm3d-footer-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--slate);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.sm3d-fallback-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--primary-deep);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ── BusTypePreview Standalone Enhancements (Route Detail Page) ──────────── */
+
+.sm3d-preview-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-hn-sm);
+}
+
+.sm3d-preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sm3d-preview-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+/* ── Responsive Adjustments ──────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .sm3d-viewport {
+    height: 450px;
+  }
+
+  .sm3d-viewport.is-compact {
+    height: 360px;
+  }
+
+  .sm3d-hud-chip--hint {
+    display: none;
+  }
+
+  .sm3d-inspector {
+    min-width: 185px;
+    max-width: calc(100% - 135px);
+    padding: 8px 10px;
+  }
+
+  .sm3d-mode-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sm3d-segmented {
+    justify-content: center;
+  }
+}
+
+/* Respect reduced motion while keeping 3D readable */
+@media (prefers-reduced-motion: reduce) {
+  .sm3d-bus-assembly,
+  .sm3d-deck-layer,
+  .sm3d-seat {
+    transition: none !important;
+  }
+}
+
+
+/* ==========================================================================
+   Smart Seat Recommender (S2) & Guest/Round-Trip Booking Context (B1)
+   Shared across both 2D layouts (.booking-seat) and 3D cabin (.sm3d-seat)
+   ========================================================================== */
+
+@keyframes sm3d-rec-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(245, 158, 11, 0.55),
+      0 6px 14px rgba(245, 158, 11, 0.25);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgba(245, 158, 11, 0.28),
+      0 8px 18px rgba(245, 158, 11, 0.42);
+  }
+}
+
+.sm3d-rec-panel {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, #f59e0b 32%, var(--border));
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fef3c7 46%, var(--card)) 0%,
+    var(--card) 100%
+  );
+}
+
+.dark .sm3d-rec-panel {
+  border-color: rgba(251, 191, 36, 0.28);
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.1) 0%,
+    var(--card) 100%
+  );
+}
+
+.sm3d-rec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sm3d-rec-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sm3d-rec-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3);
+}
+
+.sm3d-rec-title {
+  margin: 0;
+  color: var(--ink-deep);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.sm3d-rec-subtitle {
+  margin: 2px 0 0;
+  color: var(--slate);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.sm3d-rec-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--slate);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sm3d-rec-clear:hover {
+  border-color: var(--primary-soft);
+  color: var(--ink-deep);
+}
+
+.sm3d-rec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sm3d-rec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--charcoal);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.sm3d-rec-chip:hover {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.dark .sm3d-rec-chip:hover {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.sm3d-rec-chip.is-active {
+  border-color: #d97706;
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.34);
+}
+
+.sm3d-rec-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.dark .sm3d-rec-card {
+  border-color: rgba(251, 191, 36, 0.38);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fef3c7;
+}
+
+.sm3d-rec-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.sm3d-rec-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.sm3d-rec-star {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #d97706;
+  fill: #f59e0b;
+}
+
+.dark .sm3d-rec-star {
+  color: #fbbf24;
+  fill: #fbbf24;
+}
+
+.sm3d-rec-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sm3d-rec-pick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  border-radius: 8px;
+  background: var(--card);
+  color: #92400e;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.dark .sm3d-rec-pick-pill {
+  color: #fde68a;
+}
+
+.sm3d-rec-pick-pill:hover {
+  border-color: var(--primary);
+}
+
+.sm3d-rec-pick-pill.is-selected {
+  border-color: var(--primary-deep);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.sm3d-rec-pick-price {
+  opacity: 0.78;
+  font-weight: 700;
+}
+
+.sm3d-rec-apply-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.sm3d-rec-apply-btn:hover {
+  background: #b45309;
+}
+
+/* Recommended Star Highlight on 2D Seats (.booking-seat) */
+.booking-seat.is-recommended:not(.is-selected):not(:disabled) {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+  animation: sm3d-rec-pulse 2s ease-in-out infinite;
+}
+
+.dark .booking-seat.is-recommended:not(.is-selected):not(:disabled) {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fef3c7;
+}
+
+.booking-seat-rec-star {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 4;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.45);
+  pointer-events: none;
+}
+
+/* Recommended Star Highlight on 3D Seats (.sm3d-seat) */
+.sm3d-seat.is-recommended:not(.is-selected):not(:disabled) {
+  --s-top: #fffbeb;
+  --s-mid: #fef3c7;
+  --s-side: #f59e0b;
+  --s-back: #fde68a;
+  --s-border: #d97706;
+  --s-ink: #92400e;
+  --s-elev: 13px;
+  animation: sm3d-rec-pulse 2s ease-in-out infinite;
+}
+
+.dark .sm3d-seat.is-recommended:not(.is-selected):not(:disabled) {
+  --s-top: #523810;
+  --s-mid: #422c0c;
+  --s-side: #b45309;
+  --s-back: #6e4a14;
+  --s-border: #fbbf24;
+  --s-ink: #fef3c7;
+}
+
+.sm3d-seat-rec-star {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  z-index: 6;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1;
+  transform: translateZ(9px);
+  box-shadow: 0 3px 8px rgba(217, 119, 6, 0.55);
+  pointer-events: none;
+}
+
+.sm3d-legend-swatch-rec {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid #d97706;
+  border-radius: 4px;
+  background: #fffbeb;
+  color: #d97706;
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.sm3d-inspector-rec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.dark .sm3d-inspector-rec-pill {
+  color: #fde68a;
+}
+
+/* Guest Browsing & Round-Trip Context Strips */
+.sm3d-context-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.sm3d-context-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--charcoal);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.sm3d-context-pill--roundtrip {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.sm3d-context-pill--progress {
+  border-color: color-mix(in srgb, var(--info) 35%, var(--border));
+  background: var(--info-soft);
+  color: var(--info-ink);
+}
+
+.sm3d-context-pill--progress.is-complete {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.sm3d-context-pill--restored {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.sm3d-guest-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--charcoal);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.sm3d-guest-notice--redirect {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 700;
+}
+
+@media (max-width: 767px) {
+  .sm3d-rec-apply-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-seat.is-recommended:not(.is-selected):not(:disabled),
+  .sm3d-seat.is-recommended:not(.is-selected):not(:disabled) {
+    animation: none !important;
+  }
+}

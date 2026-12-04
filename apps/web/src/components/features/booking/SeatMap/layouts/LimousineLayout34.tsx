@@ -16,10 +16,12 @@ import type { SeatDetail } from '@vexeviet/types';
 function ReclinableSeat({
   seat,
   isSelected,
+  isRecommended = false,
   onSelect,
 }: {
   seat: SeatDetail | undefined;
   isSelected: boolean;
+  isRecommended?: boolean;
   onSelect: (seatId: string) => void;
 }) {
   if (!seat) {
@@ -29,6 +31,7 @@ function ReclinableSeat({
   const isBooked = seat.status !== 'AVAILABLE' && seat.status !== 'HELD';
   const isHeld = seat.status === 'HELD';
   const isAvailable = seat.status === 'AVAILABLE' && seat.isSelectable;
+  const showRecommended = isRecommended && isAvailable && !isSelected;
 
   let stateLabel = 'còn trống';
   if (isSelected) stateLabel = 'đang chọn';
@@ -38,17 +41,24 @@ function ReclinableSeat({
   return (
     <button
       type="button"
-      onClick={() => isAvailable && onSelect(seat.id)}
+      data-recommended={showRecommended ? 'true' : undefined}
+      onClick={() => (isAvailable || isSelected) && onSelect(seat.id)}
       disabled={!isAvailable && !isSelected}
       aria-pressed={isSelected}
-      aria-label={`Ghế ${seat.seatLabel}, ${stateLabel}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
+      aria-label={`Ghế ${seat.seatLabel}, ${stateLabel}${showRecommended ? ', gợi ý phù hợp' : ''}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
       className={cn(
         'booking-seat booking-seat--sm booking-seat--vip',
+        showRecommended && 'is-recommended',
         isSelected && 'is-selected',
         isBooked && 'is-booked',
         isHeld && 'is-held'
       )}
     >
+      {showRecommended ? (
+        <span className="booking-seat-rec-star" aria-hidden="true">
+          ★
+        </span>
+      ) : null}
       <span className="booking-seat-label">{seat.seatLabel}</span>
       <span className="booking-seat-price">{(seat.finalPrice / 1000).toFixed(0)}k</span>
       {isHeld ? <span className="booking-seat-note">Đang giữ</span> : null}
@@ -60,9 +70,11 @@ export function LimousineLayout34({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: LayoutProps) {
-  const rowsPerFloor = busTemplate.rowsPerFloor || 17;
+  const maxSeatRow = seats.reduce((max, s) => Math.max(max, s.row || 0), 0);
+  const rowsPerFloor = Math.max(busTemplate.rowsPerFloor || 17, maxSeatRow, 1);
   const columns = busTemplate.columns || ['A', '_', 'B'];
 
   const getSeatAtPosition = (row: number, column: string) => {
@@ -96,12 +108,14 @@ export function LimousineLayout34({
 
                 const seat = getSeatAtPosition(row, col);
                 const isSelected = seat ? selectedSeats.includes(seat.id) : false;
+                const isRecommended = seat ? recommendedSeatIds.includes(seat.id) : false;
 
                 return (
                   <div key={`1-${row}-${col}`}>
                     <ReclinableSeat
                       seat={seat}
                       isSelected={isSelected}
+                      isRecommended={isRecommended}
                       onSelect={onSeatSelect}
                     />
                   </div>

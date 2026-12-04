@@ -10,6 +10,18 @@ export type PaymentStatus =
   | 'REFUNDED'
   | 'PARTIALLY_REFUNDED';
 
+export interface VietQrPayload {
+  vietqrUrl: string;
+  bankId?: string;
+  bankCode: string;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  amount: number;
+  transferContent: string;
+  expiresAt: string;
+}
+
 export interface InitiatePaymentRequest {
   bookingId: string;
   paymentMethod: PaymentMethod;
@@ -19,8 +31,34 @@ export interface InitiatePaymentRequest {
 
 export interface InitiatePaymentResponse {
   success: boolean;
+  paymentId?: string;
   paymentUrl: string;
   transactionId: string;
+  expiredAt?: string;
+  vietqr?: VietQrPayload;
+}
+
+export interface PaymentDetailResponse {
+  id: string;
+  bookingId: string;
+  amount: number;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  transactionId: string;
+  paymentUrl?: string | null;
+  paidAt?: string | null;
+  expiredAt?: string | null;
+  createdAt?: string;
+  vietqr?: VietQrPayload;
+}
+
+export interface ConfirmVietQrResponse {
+  paymentId: string;
+  bookingId: string;
+  bookingCode: string;
+  status: PaymentStatus;
+  bookingSynced: boolean;
+  paidAt: string;
 }
 
 // Params received from backend VNPay redirect

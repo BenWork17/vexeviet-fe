@@ -63,12 +63,21 @@ export function AnimatedHeight({
       return;
     }
 
+    const updateHeight = (rawHeight: number) => {
+      const nextHeight = Math.ceil(rawHeight);
+      if (nextHeight > 0) {
+        setHeight(nextHeight);
+      }
+    };
+
+    updateHeight(el.getBoundingClientRect().height);
+
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const nextHeight = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-        if (nextHeight > 0) {
-          setHeight(nextHeight);
-        }
+        const boxHeight =
+          entry.borderBoxSize?.[0]?.blockSize ??
+          (entry.target as HTMLElement).getBoundingClientRect().height;
+        updateHeight(boxHeight);
       }
     });
 
@@ -82,11 +91,14 @@ export function AnimatedHeight({
 
   return (
     <motion.div
+      initial={false}
       animate={{ height }}
       transition={{ duration: 0.32, ease: SMOOTH_EASE }}
-      className={cn('overflow-hidden', className)}
+      className={cn('-mx-3 -my-2.5 w-[calc(100%+1.5rem)] overflow-hidden', className)}
     >
-      <div ref={containerRef}>{children}</div>
+      <div ref={containerRef} className="px-3 py-2.5">
+        {children}
+      </div>
     </motion.div>
   );
 }

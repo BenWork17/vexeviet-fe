@@ -3,39 +3,20 @@
 import '@/styles/home.css'
 import '@/styles/search.css'
 import { useCallback } from 'react'
-import dynamic from 'next/dynamic'
 import { Button } from '@vexeviet/ui'
-import type { SearchFormValues } from '@/components/features/search/SearchForm'
+import { SearchForm, type SearchFormValues } from '@/components/features/search/SearchForm'
+import { buildSearchUrl } from '@/components/features/search/searchUtils'
 import { useRouter } from 'next/navigation'
-import { HandFramingHero } from '@/components/features/home/HandFramingHero'
-import { PopularRoutesSection } from '@/components/features/home/PopularRoutesSection'
-import { StatsSection } from '@/components/features/home/StatsSection'
+import {
+  HandFramingHero,
+  PopularRoutesSection,
+  QuickRebookStrip,
+  StatsSection,
+  UpcomingTripBanner,
+} from '@/components/features/home'
 import { CardWatermark } from '@/components/brand'
 import { FadeIn } from '@/components/motion'
 import { ArrowRight, Clock3, MapPin, Search, ShieldCheck, TicketCheck } from 'lucide-react'
-
-const SearchForm = dynamic(
-  () => import('@/components/features/search/SearchForm').then((mod) => mod.SearchForm),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="space-y-4 py-2" role="status" aria-live="polite">
-        <span className="sr-only">Đang tải biểu mẫu tìm chuyến xe</span>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="space-y-2">
-              <div className="h-4 w-20 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-              <div className="h-11 w-full animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-end" aria-hidden="true">
-          <div className="h-11 w-40 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
-        </div>
-      </div>
-    ),
-  }
-)
 
 export default function HomePage() {
   const router = useRouter()
@@ -49,78 +30,61 @@ export default function HomePage() {
   }, [])
 
   const handleSearch = (values: SearchFormValues) => {
-    const year = values.departureDate.getFullYear()
-    const month = String(values.departureDate.getMonth() + 1).padStart(2, '0')
-    const day = String(values.departureDate.getDate()).padStart(2, '0')
-    const formattedDate = `${year}-${month}-${day}`
-
-    const params = new URLSearchParams()
-    params.set('origin', values.origin)
-    params.set('destination', values.destination)
-    params.set('departureDate', formattedDate)
-    params.set('passengers', values.passengers.toString())
-
-    if (values.returnDate) {
-      const returnYear = values.returnDate.getFullYear()
-      const returnMonth = String(values.returnDate.getMonth() + 1).padStart(2, '0')
-      const returnDay = String(values.returnDate.getDate()).padStart(2, '0')
-      params.set('returnDate', `${returnYear}-${returnMonth}-${returnDay}`)
-    }
-
-    router.push(`/search?${params.toString()}`)
+    router.push(
+      buildSearchUrl({
+        origin: values.origin,
+        destination: values.destination,
+        departureDate: values.departureDate,
+        returnDate: values.tripType === 'round-trip' ? values.returnDate : undefined,
+        tripType: values.tripType,
+        passengers: values.passengers,
+      })
+    )
   }
 
   return (
     <FadeIn className="overflow-x-clip bg-background text-foreground">
-      {/* Hero Section — Full-width 24-inch widescreen layout */}
-      <section className="bg-background pt-6 pb-10 lg:pt-8 lg:pb-12">
+      {/* Above-the-Fold Hero & Immediate Search Section */}
+      <section className="bg-background pt-5 pb-10 lg:pt-7 lg:pb-12">
         <div className="mx-auto w-full max-w-[1520px] px-5 sm:px-8 lg:px-10 xl:px-12">
-          {/* Compact balanced hero header row — buttons sit to the right of the title like original, shifted inward away from top-right hand */}
-          <div className="mb-7 flex flex-col gap-5 lg:mb-9 lg:flex-row lg:items-end lg:justify-between lg:pr-60 xl:pr-72">
-            <div className="max-w-2xl space-y-2.5">
+          {/* Upcoming Confirmed Trip Banner (for authenticated users with an upcoming trip) */}
+          <UpcomingTripBanner />
+
+          {/* Compact Hero Heading Row */}
+          <div className="mb-5 flex flex-col gap-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl space-y-2">
               <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-accent px-3.5 py-1 text-xs font-bold tracking-wide text-accent-foreground">
                 <ShieldCheck size={14} aria-hidden="true" />
                 <span>Thông tin chuyến xe minh bạch trước khi bạn đặt</span>
               </div>
-              <h1 className="text-4xl leading-[1.05] tracking-tight text-foreground sm:text-5xl xl:text-[3.65rem]">
+              <h1 className="text-3xl leading-[1.06] tracking-tight text-foreground sm:text-4xl xl:text-5xl">
                 Đi xa cùng VeXeViet.
               </h1>
-              <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Chọn tuyến, so sánh giờ chạy và giữ chỗ trong vài bước rõ ràng. VeXeViet giúp bạn lên đường nhẹ nhàng hơn.
+              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Chọn tuyến một chiều hoặc khứ hồi, so sánh giá theo ngày và giữ chỗ trong vài bước rõ ràng.
               </p>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-3 lg:pb-1">
-              <Button
-                type="button"
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary-deep"
-                onClick={() => scrollToSection('search-section')}
-              >
-                <Search size={17} aria-hidden="true" />
-                <span>Tìm chuyến xe</span>
-              </Button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:pb-1">
               <Button
                 type="button"
                 variant="outline"
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-border-strong bg-card px-5 text-sm font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-border-strong bg-card px-4 text-sm font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground"
                 onClick={() => scrollToSection('popular-routes')}
               >
                 <span>Xem tuyến phổ biến</span>
-                <ArrowRight size={16} aria-hidden="true" />
+                <ArrowRight size={15} aria-hidden="true" />
               </Button>
             </div>
           </div>
 
-          {/* First-Person POV Hand-Framing Hero Visual (lowers hands & expands vista on scroll) */}
-          <HandFramingHero />
-
-          {/* Integrated Search Card cleanly placed below Hero */}
+          {/* Above-the-Fold Integrated Search Card (SSR-rendered, zero skeleton flash) */}
           <div
             id="search-section"
             aria-labelledby="search-heading"
-            className="relative z-10 mt-8 w-full lg:mt-10"
+            className="relative z-30 w-full"
           >
-            <div className="group relative rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:border-primary/35 hover:shadow-md sm:p-6 lg:px-8 lg:py-7">
+            <div className="group relative rounded-2xl border border-border bg-card p-4 shadow-md transition-all duration-300 hover:border-primary/35 sm:p-6 lg:px-7 lg:py-6">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
@@ -129,34 +93,40 @@ export default function HomePage() {
               </div>
 
               <div className="relative z-10">
-                <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <h2 id="search-heading" className="text-xl text-foreground sm:text-2xl">
-                      Tìm đúng chuyến cho hành trình của bạn
-                    </h2>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-muted-foreground sm:text-sm" aria-label="Lợi ích khi tìm vé">
+                <div className="mb-4 flex flex-col gap-2 border-b border-border/80 pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+                  <h2 id="search-heading" className="text-lg font-extrabold text-foreground sm:text-xl">
+                    Tìm chuyến xe liên tỉnh
+                  </h2>
+                  <div
+                    className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-semibold text-muted-foreground"
+                    aria-label="Lợi ích khi tìm vé"
+                  >
                     <span className="inline-flex items-center gap-1.5">
-                      <MapPin size={15} className="text-primary" aria-hidden="true" />
-                      Chọn tỉnh, thành phố linh hoạt
+                      <MapPin size={14} className="text-primary" aria-hidden="true" />
+                      63 tỉnh thành linh hoạt
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <Clock3 size={15} className="text-primary" aria-hidden="true" />
-                      So sánh giờ chạy phù hợp
+                      <Clock3 size={14} className="text-primary" aria-hidden="true" />
+                      So sánh giờ chạy tức thì
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <TicketCheck size={15} className="text-primary" aria-hidden="true" />
+                      <TicketCheck size={14} className="text-primary" aria-hidden="true" />
                       Giữ chỗ nhanh, giá minh bạch
                     </span>
                   </div>
                 </div>
 
-                <SearchForm
-                  onSubmit={handleSearch}
-                  className="lg:[&_.search-fields]:grid-cols-4! [&_.search-fields]:gap-5! [&_.search-form-footer]:pt-1 [&_.search-submit]:rounded-xl! [&_.search-submit]:px-7!"
-                />
+                <SearchForm onSubmit={handleSearch} compact />
+
+                {/* Recent Searches & Quick Re-book Strip */}
+                <QuickRebookStrip />
               </div>
             </div>
+          </div>
+
+          {/* Cinematic Hand-Framing Hero Visual cleanly spaced below the search card */}
+          <div className="relative z-10 mt-10 lg:mt-14">
+            <HandFramingHero />
           </div>
         </div>
       </section>
@@ -188,7 +158,6 @@ export default function HomePage() {
               </Button>
               <Button
                 asChild
-                type="button"
                 variant="outline"
                 className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-border-strong bg-card px-6 text-sm font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground"
               >

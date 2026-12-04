@@ -1,26 +1,23 @@
 'use client'
 
 import Link from 'next/link'
-import { Compass, MapPinned, PhoneCall, ReceiptText, Ticket, User as UserIcon } from 'lucide-react'
-import type { HeaderCopy, Locale } from './header.i18n'
-import { MiniFlagBadge } from './MiniFlagBadge'
+import { Bell, Compass, MapPinned, PhoneCall, ReceiptText, Ticket, User as UserIcon } from 'lucide-react'
+import type { HeaderCopy } from './header.i18n'
 
 export function MobileNavDrawer({
   t,
-  locale,
-  onSelectLocale,
   isCurrentPath,
   isAuthenticated,
+  unreadCount = 0,
   isLoggingOut,
   isPendingNavigation,
   onLogout,
   onOpenLogin,
 }: {
   t: HeaderCopy
-  locale: Locale
-  onSelectLocale: (locale: Locale) => void
   isCurrentPath: (href: string) => boolean
   isAuthenticated: boolean
+  unreadCount?: number
   isLoggingOut: boolean
   isPendingNavigation: boolean
   onLogout: () => void
@@ -36,22 +33,9 @@ export function MobileNavDrawer({
           <PhoneCall size={14} aria-hidden="true" />
           <span>Hotline 24/7: 1900 6868</span>
         </a>
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
-          {(['vi', 'en'] as const).map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => onSelectLocale(code)}
-              className={[
-                'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold uppercase transition-colors',
-                locale === code ? 'bg-primary text-primary-foreground' : 'text-muted-foreground',
-              ].join(' ')}
-            >
-              <MiniFlagBadge code={code} />
-              <span>{code}</span>
-            </button>
-          ))}
-        </div>
+        <span className="rounded-md bg-card px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+          Hỗ trợ toàn quốc
+        </span>
       </div>
 
       <nav aria-label="Điều hướng trên thiết bị di động">
@@ -86,7 +70,18 @@ export function MobileNavDrawer({
         )}
         {isAuthenticated ? (
           <>
-            <Link href="/profile" aria-current={isCurrentPath('/profile') ? 'page' : undefined}>
+            <Link href="/profile?tab=notifications">
+              <Bell size={17} aria-hidden="true" />
+              <span>Thông báo{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
+            </Link>
+            <Link
+              href="/profile"
+              aria-current={
+                isCurrentPath('/profile') && !isCurrentPath('/profile/bookings')
+                  ? 'page'
+                  : undefined
+              }
+            >
               <UserIcon size={17} aria-hidden="true" />
               <span>{t.account}</span>
             </Link>

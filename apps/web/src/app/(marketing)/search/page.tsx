@@ -2,19 +2,35 @@
 
 import '@/styles/search.css'
 import { useState, useEffect, useRef, useMemo, Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { useRouter } from 'next/navigation'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { Button, cn } from '@vexeviet/ui'
 import { SearchForm, type SearchFormValues } from '@/components/features/search/SearchForm'
-import { FilterPanel } from '@/components/features/search/FilterPanel'
+import { FilterPanel, type OperatorFilterOption } from '@/components/features/search/FilterPanel'
 import { SearchRouteCard } from '@/components/features/search/SearchRouteCard'
+import { DatePriceStrip } from '@/components/features/search/DatePriceStrip'
+import { ActiveFilterChips } from '@/components/features/search/ActiveFilterChips'
+import {
+  applySearchFiltersAndSort,
+  buildBookingUrl,
+  buildSearchQueryString,
+  buildSearchUrl,
+  clampPassengers,
+  compareCalendarDays,
+  countActiveSearchFilters,
+  formatLocalDateParam,
+  getRouteOperatorName,
+  parseLocalDateParam,
+  startOfLocalDay,
+  type TripType,
+} from '@/components/features/search/searchUtils'
 import { CardWatermark } from '@/components/brand'
 import { FadeIn } from '@/components/motion'
 import { searchRoutes } from '@/lib/api/routes'
 import { getErrorMessage } from '@/lib/api/client'
-import { Route, SearchFilters, SearchRoutesResponse } from '@vexeviet/types'
+import type { SearchRoutesResponse } from '@vexeviet/types'
 import {
+  ArrowLeftRight,
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
@@ -28,7 +44,6 @@ import {
   Users,
   X,
 } from 'lucide-react'
-
 import { useAppDispatch, useAppSelector } from '@/lib/hooks/redux'
 import {
   setSortBy,
@@ -36,91 +51,6 @@ import {
   resetFilters,
 } from '@/store/slices/searchSlice'
 import { initBooking } from '@/store/slices/bookingSlice'
-
-function applyFiltersAndSort(
-  routes: Route[],
-  filters: SearchFilters,
-  sortBy: 'price' | 'duration' | 'departure' | 'rating',
-  sortOrder: 'asc' | 'desc'
-): Route[] {
-  let filtered = [...routes]
-
-  if (filters.minPrice !== undefined) {
-    filtered = filtered.filter((r) => {
-      const price = typeof r.price === 'string' ? parseFloat(r.price) : r.price;
-      return price >= filters.minPrice!;
-    })
-  }
-  if (filters.maxPrice !== undefined) {
-    filtered = filtered.filter((r) => {
-      const price = typeof r.price === 'string' ? parseFloat(r.price) : r.price;
-      return price <= filters.maxPrice!;
-    })
-  }
-
-  if (filters.busTypes && filters.busTypes.length > 0) {
-    filtered = filtered.filter((r) => filters.busTypes!.includes(r.busType))
-  }
-
-  if (filters.amenities && filters.amenities.length > 0) {
-    filtered = filtered.filter((r) =>
-      filters.amenities!.every((a: string) => r.amenities?.includes(a))
-    )
-  }
-
-  if (filters.departureTimeRange) {
-    const { start, end } = filters.departureTimeRange
-    filtered = filtered.filter((r) => {
-      let departureHour: number
-
-      if (r.departureTime.includes('T')) {
-        const date = new Date(r.departureTime)
-        departureHour = date.getHours()
-      } else {
-        departureHour = parseInt(r.departureTime.split(':')[0] || '0', 10)
-      }
-
-      const startHour = parseInt(start.split(':')[0] || '0', 10)
-      const endHour = parseInt(end.split(':')[0] || '0', 10)
-
-      if (endHour === 24 || endHour === 0) {
-        return departureHour >= startHour
-      }
-
-      return departureHour >= startHour && departureHour < endHour
-    })
-  }
-
-  filtered.sort((a, b) => {
-    let comparison = 0
-    const priceA = typeof a.price === 'string' ? parseFloat(a.price) : a.price;
-    const priceB = typeof b.price === 'string' ? parseFloat(b.price) : b.price;
-
-    switch (sortBy) {
-      case 'price':
-        comparison = priceA - priceB
-        break
-      case 'duration': {
-        const durationA = typeof a.duration === 'number' ? a.duration : 0
-        const durationB = typeof b.duration === 'number' ? b.duration : 0
-        comparison = durationA - durationB
-        break
-      }
-      case 'departure':
-        comparison = a.departureTime.localeCompare(b.departureTime)
-        break
-      case 'rating': {
-        const ratingA = a.operator?.rating ?? 0
-        const ratingB = b.operator?.rating ?? 0
-        comparison = ratingA - ratingB
-        break
-      }
-    }
-    return sortOrder === 'asc' ? comparison : -comparison
-  })
-
-  return filtered
-}
 
 const SORT_OPTIONS = [
   { id: 'price', label: 'Giá rẻ', icon: TrendingDown },
@@ -158,27 +88,6 @@ function LoadingSkeleton() {
   )
 }
 
-function parseLocalDate(dateStr: string | null): Date | undefined {
-  if (!dateStr) return undefined
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim())
-  if (match) {
-    const year = Number(match[1])
-    const month = Number(match[2])
-    const day = Number(match[3])
-    const parsed = new Date(year, month - 1, day)
-    if (
-      parsed.getFullYear() === year &&
-      parsed.getMonth() === month - 1 &&
-      parsed.getDate() === day
-    ) {
-      return parsed
-    }
-    return undefined
-  }
-  const fallback = new Date(dateStr)
-  return Number.isNaN(fallback.getTime()) ? undefined : fallback
-}
-
 function SearchPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -193,11 +102,69 @@ function SearchPageContent() {
 
   const sheetCloseRef = useRef<HTMLButtonElement>(null)
 
-  const origin = searchParams.get('origin') || ''
-  const destination = searchParams.get('destination') || ''
-  const departureDateStr = searchParams.get('departureDate')
-  const departureDate = useMemo(() => parseLocalDate(departureDateStr), [departureDateStr])
-  const passengers = searchParams.get('passengers') || '1'
+  const origin = searchParams.get('origin') || searchParams.get('from') || ''
+  const destination = searchParams.get('destination') || searchParams.get('to') || ''
+  const departureDateStr = searchParams.get('departureDate') || searchParams.get('date')
+  const returnDateStr = searchParams.get('returnDate')
+  const tripTypeParam = searchParams.get('tripType')
+
+  const parsedDepartureDate = useMemo(() => parseLocalDateParam(departureDateStr), [departureDateStr])
+  const departureDate = useMemo(() => {
+    if (parsedDepartureDate) return parsedDepartureDate
+    if (origin && destination) {
+      return startOfLocalDay(new Date())
+    }
+    return undefined
+  }, [parsedDepartureDate, origin, destination])
+
+  const parsedReturnDate = useMemo(() => parseLocalDateParam(returnDateStr), [returnDateStr])
+  const tripType: TripType =
+    tripTypeParam === 'round-trip' || Boolean(parsedReturnDate) ? 'round-trip' : 'one-way'
+  const returnDate = tripType === 'round-trip' ? parsedReturnDate : undefined
+
+  const passengersCount = clampPassengers(searchParams.get('passengers'))
+  const hasSearchCriteria = Boolean(origin && destination)
+
+  const priceRange = useMemo(() => {
+    const routes = searchResults?.routes ?? []
+    if (routes.length === 0) return { min: 0, max: 2000000 }
+    const prices = routes
+      .map((r) => (typeof r.price === 'string' ? parseFloat(r.price) : r.price))
+      .filter((p) => Number.isFinite(p) && p >= 0)
+    if (prices.length === 0) return { min: 0, max: 2000000 }
+    const maxRoutePrice = Math.max(...prices)
+    const roundedMax = Math.max(500000, Math.ceil(maxRoutePrice / 100000) * 100000)
+    return { min: 0, max: roundedMax }
+  }, [searchResults])
+
+  const availableOperators = useMemo<OperatorFilterOption[]>(() => {
+    const routes = searchResults?.routes ?? []
+    const counts = new Map<string, number>()
+    for (const route of routes) {
+      const name = getRouteOperatorName(route)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'))
+  }, [searchResults])
+
+  const activeFilterCount = useMemo(
+    () => countActiveSearchFilters(filters, priceRange),
+    [filters, priceRange]
+  )
+
+  const currentSearchQueryString = useMemo(() => {
+    if (!hasSearchCriteria) return ''
+    return buildSearchQueryString({
+      origin,
+      destination,
+      departureDate,
+      returnDate,
+      tripType,
+      passengers: passengersCount,
+    })
+  }, [hasSearchCriteria, origin, destination, departureDate, returnDate, tripType, passengersCount])
 
   useEffect(() => {
     let rafId: number | null = null
@@ -248,7 +215,7 @@ function SearchPageContent() {
 
   const filteredAndSortedRoutes = useMemo(() => {
     if (!searchResults) return []
-    return applyFiltersAndSort(searchResults.routes, filters, sortBy, sortOrder)
+    return applySearchFiltersAndSort(searchResults.routes, filters, sortBy, sortOrder)
   }, [searchResults, filters, sortBy, sortOrder])
 
   const performSearch = async (values: SearchFormValues) => {
@@ -256,13 +223,13 @@ function SearchPageContent() {
     setError(null)
 
     try {
-      const formattedDate = format(values.departureDate, 'yyyy-MM-dd')
+      const formattedDate = formatLocalDateParam(values.departureDate)
 
       const response = await searchRoutes({
         origin: values.origin,
         destination: values.destination,
         departureDate: formattedDate,
-        passengers: values.passengers
+        passengers: values.passengers,
       })
 
       if (response && response.routes) {
@@ -279,14 +246,16 @@ function SearchPageContent() {
 
   useEffect(() => {
     if (origin && destination && departureDate) {
-      performSearch({
+      void performSearch({
+        tripType,
         origin,
         destination,
         departureDate,
-        passengers: parseInt(passengers, 10) || 1,
+        returnDate,
+        passengers: passengersCount,
       })
     }
-  }, [origin, destination, departureDate, passengers])
+  }, [origin, destination, departureDate, returnDate, tripType, passengersCount])
 
   const handleBookRoute = (routeId: string) => {
     const selectedRoute = searchResults?.routes.find((r) => r.id === routeId)
@@ -304,22 +273,67 @@ function SearchPageContent() {
           from: selectedRoute.origin || origin,
           to: selectedRoute.destination || destination,
           departureTime: selectedRoute.departureTime,
-          pickupPoints: (selectedRoute.pickupPoints || []).map((p: any, i: number) => ({
-            id: p.id || `p-${i + 1}`,
-            time: p.time,
-            location: p.location || p.name || '',
-            address: p.address,
-          })),
-          dropoffPoints: (selectedRoute.dropoffPoints || []).map((p: any, i: number) => ({
-            id: p.id || `d-${i + 1}`,
-            time: p.time,
-            location: p.location || p.name || '',
-            address: p.address,
-          })),
+          pickupPoints: (selectedRoute.pickupPoints || []).map(
+            (p: { id?: string; time?: string; location?: string; name?: string; address?: string }, i: number) => ({
+              id: p.id || `p-${i + 1}`,
+              time: p.time || '',
+              location: p.location || p.name || '',
+              address: p.address || '',
+            })
+          ),
+          dropoffPoints: (selectedRoute.dropoffPoints || []).map(
+            (p: { id?: string; time?: string; location?: string; name?: string; address?: string }, i: number) => ({
+              id: p.id || `d-${i + 1}`,
+              time: p.time || '',
+              location: p.location || p.name || '',
+              address: p.address || '',
+            })
+          ),
         })
       )
     }
-    router.push(`/booking/${routeId}`)
+
+    router.push(
+      buildBookingUrl({
+        routeId,
+        departureDate,
+        returnDate,
+        passengers: passengersCount,
+        tripType,
+      })
+    )
+  }
+
+  const handleSelectStripDate = (nextDateStr: string) => {
+    const nextDate = parseLocalDateParam(nextDateStr)
+    const adjustedReturn =
+      tripType === 'round-trip' && returnDate && nextDate && compareCalendarDays(returnDate, nextDate) < 0
+        ? nextDate
+        : returnDate
+
+    router.push(
+      buildSearchUrl({
+        origin,
+        destination,
+        departureDate: nextDateStr,
+        returnDate: adjustedReturn,
+        tripType,
+        passengers: passengersCount,
+      })
+    )
+  }
+
+  const handleViewReturnLeg = () => {
+    if (!origin || !destination || !returnDate) return
+    router.push(
+      buildSearchUrl({
+        origin: destination,
+        destination: origin,
+        departureDate: returnDate,
+        tripType: 'one-way',
+        passengers: passengersCount,
+      })
+    )
   }
 
   const handleSort = (optionId: typeof SORT_OPTIONS[number]['id']) => {
@@ -332,20 +346,22 @@ function SearchPageContent() {
   }
 
   const handleQuickRoute = (nextOrigin: string, nextDestination: string) => {
-    const targetDate = departureDate ? format(departureDate, 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd')
-    const params = new URLSearchParams({
-      origin: nextOrigin,
-      destination: nextDestination,
-      departureDate: targetDate,
-      passengers: passengers || '1',
-    })
-    router.push(`/search?${params.toString()}`)
+    const targetDate = departureDate ? formatLocalDateParam(departureDate) : formatLocalDateParam(new Date())
+    router.push(
+      buildSearchUrl({
+        origin: nextOrigin,
+        destination: nextDestination,
+        departureDate: targetDate,
+        passengers: passengersCount,
+        tripType: 'one-way',
+      })
+    )
   }
 
   const resultCount = filteredAndSortedRoutes.length
 
   return (
-    <div className="search-page pb-12">
+    <div className="search-page overflow-x-clip pb-12">
       <FadeIn>
         {/* Unified Compact Search Command Bar */}
         <section
@@ -364,7 +380,11 @@ function SearchPageContent() {
                   aria-label={origin && destination ? `${origin} đến ${destination}` : undefined}
                 >
                   <span>{origin || 'Chọn điểm đi'}</span>
-                  <ArrowRight size={14} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden="true" />
+                  {tripType === 'round-trip' ? (
+                    <ArrowLeftRight size={14} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={14} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden="true" />
+                  )}
                   <span>{destination || 'Chọn điểm đến'}</span>
                 </h1>
 
@@ -372,14 +392,19 @@ function SearchPageContent() {
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarDays size={14} className="text-primary" aria-hidden="true" />
                     {departureDate ? format(departureDate, 'dd/MM/yyyy') : 'Chọn ngày đi'}
+                    {tripType === 'round-trip' && returnDate
+                      ? ` ↔ ${format(returnDate, 'dd/MM/yyyy')}`
+                      : ''}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Users size={14} className="text-primary" aria-hidden="true" />
-                    {passengers} hành khách
+                    {passengersCount} hành khách
                   </span>
                   <span className="hidden items-center gap-1.5 sm:inline-flex">
                     <Bus size={14} className="text-primary" aria-hidden="true" />
-                    Tất cả loại xe
+                    {filters.busTypes && filters.busTypes.length > 0
+                      ? `${filters.busTypes.length} loại xe đã chọn`
+                      : 'Tất cả loại xe'}
                   </span>
                 </div>
               </div>
@@ -411,25 +436,62 @@ function SearchPageContent() {
             <div className="relative z-10">
               <SearchForm
                 isLoading={loading}
-                className="lg:[&_.search-fields]:grid-cols-4! [&_.search-fields]:gap-4! [&_.search-form-footer]:pt-2! [&_.search-submit]:rounded-xl! [&_.search-submit]:px-6!"
+                compact
                 initialValues={{
+                  tripType,
                   origin,
                   destination,
                   departureDate,
-                  passengers: parseInt(passengers, 10) || 1
+                  returnDate,
+                  passengers: passengersCount,
                 }}
               />
             </div>
           </div>
         </section>
 
-        {/* Main 24-inch Split Layout: 310px Sticky Filter Sidebar + Results */}
+        {/* Main Split Layout: Sticky Filter Sidebar + Date Price Strip & Results */}
         <div className="mx-auto grid w-full max-w-[1520px] grid-cols-1 items-start gap-6 px-5 sm:px-8 lg:grid-cols-[310px_minmax(0,1fr)] xl:px-10">
           <aside className="hidden lg:sticky lg:top-[88px] lg:block">
-            <FilterPanel />
+            <FilterPanel
+              priceRange={priceRange}
+              availableOperators={availableOperators}
+            />
           </aside>
 
-          <section className="search-results min-w-0 space-y-4" aria-labelledby="results-heading">
+          <section className="search-results grid-cols-1! min-w-0 max-w-full space-y-4" aria-labelledby="results-heading">
+            {/* Round-trip context bar */}
+            {hasSearchCriteria && tripType === 'round-trip' && returnDate && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-accent/65 px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <ArrowLeftRight size={15} className="shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    Đang xem <strong>chiều đi</strong> ({origin} → {destination}) · Ngày về đã chọn:{' '}
+                    <strong className="tabular-nums">{format(returnDate, 'dd/MM/yyyy')}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleViewReturnLeg}
+                  className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-card px-3 py-1.5 font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  <span>Xem chuyến chiều về ({destination} → {origin})</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* Date Price Strip (+/- 3 days) */}
+            {hasSearchCriteria && departureDate && (
+              <DatePriceStrip
+                origin={origin}
+                destination={destination}
+                selectedDate={departureDate}
+                onSelectDate={handleSelectStripDate}
+              />
+            )}
+
+            {/* Results header & Sort bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
               <div>
                 <h2 id="results-heading" className="m-0 font-sans text-base font-extrabold text-foreground" aria-live="polite">
@@ -437,7 +499,9 @@ function SearchPageContent() {
                     ? 'Đang tìm chuyến...'
                     : error
                       ? 'Chuyến xe chưa tải được'
-                      : `${resultCount} chuyến xe phù hợp`}
+                      : !hasSearchCriteria
+                        ? 'Tìm chuyến xe liên tỉnh'
+                        : `${resultCount} chuyến xe phù hợp`}
                 </h2>
                 <p className="mt-0.5 mb-0 text-xs text-muted-foreground">
                   {origin && destination
@@ -479,6 +543,10 @@ function SearchPageContent() {
               </div>
             </div>
 
+            {/* Active Filter Chips (1-tap removal + Clear all) */}
+            <ActiveFilterChips priceRange={priceRange} />
+
+            {/* Mobile Filter Trigger */}
             <button
               type="button"
               className="search-mobile-filter rounded-lg! border! border-input! bg-card! shadow-xs lg:hidden!"
@@ -487,7 +555,12 @@ function SearchPageContent() {
               onClick={() => setShowMobileFilters(true)}
             >
               <Filter size={18} aria-hidden="true" />
-              Bộ lọc và sắp xếp
+              Bộ lọc nâng cao
+              {activeFilterCount > 0 && (
+                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
 
             <div className="search-results-list" aria-busy={loading}>
@@ -505,11 +578,54 @@ function SearchPageContent() {
                   <p>{error}</p>
                   <Button
                     type="button"
-                    onClick={() => window.location.reload()}
+                    onClick={() => {
+                      if (origin && destination && departureDate) {
+                        void performSearch({
+                          tripType,
+                          origin,
+                          destination,
+                          departureDate,
+                          returnDate,
+                          passengers: passengersCount,
+                        })
+                      }
+                    }}
                     className="search-secondary-action rounded-lg! border! border-input! bg-card! text-foreground! hover:border-primary! hover:bg-accent!"
                   >
                     Thử lại
                   </Button>
+                </div>
+              ) : !hasSearchCriteria ? (
+                <div className="group relative overflow-hidden rounded-2xl border border-border bg-card px-6 py-12 text-center shadow-xs">
+                  <CardWatermark variant="lotus" position="bottom-right" />
+                  <div className="relative z-10 mx-auto flex max-w-xl flex-col items-center">
+                    <span
+                      className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/20 bg-accent text-primary"
+                      aria-hidden="true"
+                    >
+                      <Bus size={22} />
+                    </span>
+                    <h3 className="m-0 font-sans text-lg font-extrabold text-foreground">
+                      Bắt đầu tìm chuyến xe cho hành trình của bạn
+                    </h3>
+                    <p className="mt-2 mb-5 max-w-md text-sm leading-relaxed text-muted-foreground">
+                      Chọn điểm đi, điểm đến và ngày khởi hành ở thanh tìm kiếm phía trên hoặc chọn nhanh một tuyến phổ biến dưới đây.
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {QUICK_POPULAR_ROUTES.map((routeItem) => (
+                        <button
+                          key={routeItem.fullLabel}
+                          type="button"
+                          onClick={() => handleQuickRoute(routeItem.origin, routeItem.destination)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-background px-3.5 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <span>{routeItem.fullLabel}</span>
+                          <ArrowRight size={13} className="text-primary" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               ) : resultCount === 0 ? (
                 <div className="group relative overflow-hidden rounded-2xl border border-border bg-card px-6 py-12 text-center shadow-xs">
@@ -525,7 +641,7 @@ function SearchPageContent() {
                       Không tìm thấy chuyến xe phù hợp
                     </h3>
                     <p className="mt-2 mb-5 max-w-md text-sm leading-relaxed text-muted-foreground">
-                      Chưa có chuyến nào khớp với bộ lọc hoặc ngày đã chọn. Bạn có thể xóa bộ lọc hoặc khám phá nhanh các tuyến phổ biến dưới đây.
+                      Chưa có chuyến nào khớp với bộ lọc hoặc ngày đã chọn. Bạn có thể chọn ngày khác ở dải giá phía trên hoặc xóa bộ lọc.
                     </p>
 
                     <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
@@ -555,7 +671,11 @@ function SearchPageContent() {
                 <ul className="search-route-list m-0 grid list-none gap-4 p-0">
                   {filteredAndSortedRoutes.map((route) => (
                     <li key={route.id}>
-                      <SearchRouteCard route={route} onBook={handleBookRoute} />
+                      <SearchRouteCard
+                        route={route}
+                        onBook={handleBookRoute}
+                        searchQueryString={currentSearchQueryString}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -594,7 +714,11 @@ function SearchPageContent() {
             </div>
 
             <div className="search-sheet-body">
-              <FilterPanel className="filter-panel-sheet" />
+              <FilterPanel
+                className="filter-panel-sheet"
+                priceRange={priceRange}
+                availableOperators={availableOperators}
+              />
             </div>
 
             <div className="search-sheet-footer">
@@ -613,7 +737,7 @@ function SearchPageContent() {
       {isHeaderScrolled && (
         <button
           type="button"
-          className="search-top-button"
+          className="search-top-button bottom-20! md:bottom-5!"
           aria-label="Lên đầu trang"
           onClick={() =>
             window.scrollTo({

@@ -6,6 +6,8 @@ export interface BookingStopPoint {
   time?: string;
   location: string;
   address?: string;
+  freeShuttle?: boolean;
+  note?: string;
 }
 
 export interface BookingWizardRoute {
@@ -35,6 +37,10 @@ export interface BookingState {
   paymentStatus?: 'pending' | 'success' | 'failed';
   pickupPointId?: string;
   dropoffPointId?: string;
+  promoCode?: string;
+  discount: number;
+  notes?: string;
+  vatInvoice?: boolean;
   holdId: string | null;
   holdExpiresAt: string | null;
   heldSeats: string[];
@@ -51,6 +57,10 @@ export interface PersistedBookingContext {
   bookingId?: string;
   pickupPointId?: string;
   dropoffPointId?: string;
+  promoCode?: string;
+  discount?: number;
+  notes?: string;
+  vatInvoice?: boolean;
 }
 
 export function saveBookingContext(state: PersistedBookingContext): void {
@@ -67,6 +77,10 @@ export function saveBookingContext(state: PersistedBookingContext): void {
         bookingId: state.bookingId,
         pickupPointId: state.pickupPointId,
         dropoffPointId: state.dropoffPointId,
+        promoCode: state.promoCode,
+        discount: state.discount,
+        notes: state.notes,
+        vatInvoice: state.vatInvoice,
       })
     );
   } catch {
@@ -107,6 +121,10 @@ export const initialBookingState: BookingState = {
   paymentStatus: undefined,
   pickupPointId: undefined,
   dropoffPointId: undefined,
+  promoCode: undefined,
+  discount: 0,
+  notes: undefined,
+  vatInvoice: false,
   holdId: null,
   holdExpiresAt: null,
   heldSeats: [],
@@ -126,6 +144,10 @@ const bookingSlice = createSlice({
       state.paymentStatus = undefined;
       state.pickupPointId = action.payload.pickupPoints?.[0]?.id;
       state.dropoffPointId = action.payload.dropoffPoints?.[0]?.id;
+      state.promoCode = undefined;
+      state.discount = 0;
+      state.notes = undefined;
+      state.vatInvoice = false;
     },
     hydrateBooking: (state, action: PayloadAction<Partial<PersistedBookingContext>>) => {
       const payload = action.payload;
@@ -137,6 +159,10 @@ const bookingSlice = createSlice({
       if (payload.bookingId !== undefined) state.bookingId = payload.bookingId;
       if (payload.pickupPointId !== undefined) state.pickupPointId = payload.pickupPointId;
       if (payload.dropoffPointId !== undefined) state.dropoffPointId = payload.dropoffPointId;
+      if (payload.promoCode !== undefined) state.promoCode = payload.promoCode;
+      if (payload.discount !== undefined) state.discount = payload.discount;
+      if (payload.notes !== undefined) state.notes = payload.notes;
+      if (payload.vatInvoice !== undefined) state.vatInvoice = payload.vatInvoice;
     },
     toggleSeat: (state, action: PayloadAction<{ seatId: string; isVip?: boolean }>) => {
       const { seatId } = action.payload;
@@ -176,6 +202,44 @@ const bookingSlice = createSlice({
     setDropoffPoint: (state, action: PayloadAction<string | undefined>) => {
       state.dropoffPointId = action.payload;
     },
+    setRouteStopPoints: (
+      state,
+      action: PayloadAction<{
+        pickupPoints?: BookingStopPoint[];
+        dropoffPoints?: BookingStopPoint[];
+      }>
+    ) => {
+      if (!state.currentRoute) return;
+      if (action.payload.pickupPoints !== undefined) {
+        state.currentRoute.pickupPoints = action.payload.pickupPoints;
+        if (!state.pickupPointId && action.payload.pickupPoints[0]?.id) {
+          state.pickupPointId = action.payload.pickupPoints[0].id;
+        }
+      }
+      if (action.payload.dropoffPoints !== undefined) {
+        state.currentRoute.dropoffPoints = action.payload.dropoffPoints;
+        if (!state.dropoffPointId && action.payload.dropoffPoints[0]?.id) {
+          state.dropoffPointId = action.payload.dropoffPoints[0].id;
+        }
+      }
+    },
+    setPromoInfo: (
+      state,
+      action: PayloadAction<{ promoCode?: string; discount: number }>
+    ) => {
+      state.promoCode = action.payload.promoCode?.trim().toUpperCase() || undefined;
+      state.discount = Math.max(0, Number(action.payload.discount) || 0);
+    },
+    clearPromoInfo: (state) => {
+      state.promoCode = undefined;
+      state.discount = 0;
+    },
+    setNotes: (state, action: PayloadAction<string | undefined>) => {
+      state.notes = action.payload;
+    },
+    setVatInvoice: (state, action: PayloadAction<boolean>) => {
+      state.vatInvoice = action.payload;
+    },
     setPaymentStatus: (state, action: PayloadAction<'pending' | 'success' | 'failed'>) => {
       state.paymentStatus = action.payload;
     },
@@ -208,6 +272,11 @@ export const {
   setBookingId,
   setPickupPoint,
   setDropoffPoint,
+  setRouteStopPoints,
+  setPromoInfo,
+  clearPromoInfo,
+  setNotes,
+  setVatInvoice,
   setPaymentStatus,
   setHoldInfo,
   clearHoldInfo,

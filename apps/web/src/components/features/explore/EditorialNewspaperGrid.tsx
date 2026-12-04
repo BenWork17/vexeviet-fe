@@ -17,6 +17,7 @@ export interface EditorialNewspaperGridProps {
   onToggleSelectDestination?: (destinationId: string) => void;
   onReadArticle?: (destination: ExploreDestination) => void;
   onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onShareArticle?: (destination: ExploreDestination) => void;
   selectedHighlightIds?: string[];
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
   showAiMatchBadge?: boolean;
@@ -34,6 +35,7 @@ export function EditorialNewspaperGrid({
   onToggleSelectDestination,
   onReadArticle,
   onOpen3DCamera,
+  onShareArticle,
   selectedHighlightIds = [],
   onToggleHighlight,
   showAiMatchBadge = false,
@@ -136,6 +138,7 @@ export function EditorialNewspaperGrid({
                     onToggleSelect={onToggleSelectDestination}
                     onReadArticle={onReadArticle}
                     onOpen3DCamera={handleOpen3D}
+                    onShareArticle={onShareArticle}
                     selectedHighlightIds={selectedHighlightIds}
                     onToggleHighlight={onToggleHighlight}
                     featured={isWideFeature || item.columnSpan === 'wide'}

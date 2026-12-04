@@ -16,10 +16,12 @@ import type { SeatDetail } from '@vexeviet/types';
 function VIPSeat({
   seat,
   isSelected,
+  isRecommended = false,
   onSelect,
 }: {
   seat: SeatDetail | undefined;
   isSelected: boolean;
+  isRecommended?: boolean;
   onSelect: (seatId: string) => void;
 }) {
   if (!seat) {
@@ -30,6 +32,7 @@ function VIPSeat({
   const isHeld = seat.status === 'HELD';
   const isAvailable = seat.status === 'AVAILABLE' && seat.isSelectable;
   const isVIP = seat.seatType === 'VIP';
+  const showRecommended = isRecommended && isAvailable && !isSelected;
 
   let stateLabel = 'còn trống';
   if (isSelected) stateLabel = 'đang chọn';
@@ -39,18 +42,25 @@ function VIPSeat({
   return (
     <button
       type="button"
-      onClick={() => isAvailable && onSelect(seat.id)}
+      data-recommended={showRecommended ? 'true' : undefined}
+      onClick={() => (isAvailable || isSelected) && onSelect(seat.id)}
       disabled={!isAvailable && !isSelected}
       aria-pressed={isSelected}
-      aria-label={`Ghế ${seat.seatLabel}${isVIP ? ' VIP' : ''}, ${stateLabel}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
+      aria-label={`Ghế ${seat.seatLabel}${isVIP ? ' VIP' : ''}, ${stateLabel}${showRecommended ? ', gợi ý phù hợp' : ''}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
       className={cn(
         'booking-seat booking-seat--sm',
         isVIP && 'booking-seat--vip',
+        showRecommended && 'is-recommended',
         isSelected && 'is-selected',
         isBooked && 'is-booked',
         isHeld && 'is-held'
       )}
     >
+      {showRecommended ? (
+        <span className="booking-seat-rec-star" aria-hidden="true">
+          ★
+        </span>
+      ) : null}
       <span className="booking-seat-label">{seat.seatLabel}</span>
       <span className="booking-seat-price">{(seat.finalPrice / 1000).toFixed(0)}k</span>
       {isVIP ? <span className="booking-seat-note">VIP</span> : null}
@@ -63,6 +73,7 @@ export function VIPLayout29({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: LayoutProps) {
   const rowsPerFloor = busTemplate.rowsPerFloor || 8;
@@ -104,6 +115,7 @@ export function VIPLayout29({
 
                 const seat = getSeatAtPosition(row, col);
                 const isSelected = seat ? selectedSeats.includes(seat.id) : false;
+                const isRecommended = seat ? recommendedSeatIds.includes(seat.id) : false;
                 const seatWithVIP = seat && isVIPRow(row)
                   ? { ...seat, seatType: 'VIP' as const }
                   : seat;
@@ -113,6 +125,7 @@ export function VIPLayout29({
                     <VIPSeat
                       seat={seatWithVIP}
                       isSelected={isSelected}
+                      isRecommended={isRecommended}
                       onSelect={onSeatSelect}
                     />
                   </div>

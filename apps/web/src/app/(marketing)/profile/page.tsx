@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { Booking } from '@vexeviet/types';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useMyBookings } from '@/lib/hooks/useBookings';
 import { useSmartNotifications } from '@/lib/hooks/useSmartNotifications';
-import { ProfileForm, BookingHistoryList } from '@/components/features/profile/ProfileComponents';
+import { ProfileForm } from '@/components/features/profile/ProfileComponents';
+import { UnifiedTripHub } from '@/components/features/profile/trip-hub';
 import { NotificationsPanel } from '@/components/features/profile/NotificationsPanel';
 import { FadeIn } from '@/components/motion';
 import { AvatarUploader } from '@/components/features/profile/AvatarUploader';
@@ -35,8 +36,15 @@ function parseTab(raw: string | null): ProfileTab {
 }
 
 function ProfilePageContent() {
+  const [isMounted, setIsMounted] = useState(false);
   const { user, isLoading: isAuthLoading, logout, isLoggingOut } = useAuth();
-  const { data: bookings = [], isLoading: isLoadingBookings } = useMyBookings(Boolean(user));
+  const {
+    data: bookings = [],
+    isLoading: isLoadingBookings,
+    isError: isBookingsError,
+    error: bookingsError,
+    refetch: refetchBookings,
+  } = useMyBookings(Boolean(user));
   const {
     notifications,
     unreadCount,
@@ -48,6 +56,7 @@ function ProfilePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => parseTab(searchParams.get('tab')));
+  const isSigningOutRef = useRef(false);
 
   useEffect(() => {
     const paramTab = searchParams.get('tab');
@@ -57,24 +66,29 @@ function ProfilePageContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!isAuthLoading && !user) {
+    setIsMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (isMounted && !isAuthLoading && !user && !isSigningOutRef.current) {
       router.replace('/login?redirect=/profile');
     }
-  }, [isAuthLoading, user, router]);
+  }, [isMounted, isAuthLoading, user, router]);
 
-  if (isAuthLoading || !user) {
+  if (!isMounted || isAuthLoading || !user) {
+    const showRedirecting = isMounted && !isAuthLoading && !user;
     return (
       <div className="min-h-screen bg-background">
         <div className="container mx-auto max-w-7xl px-4 py-8 lg:py-10">
           <div className="mb-6 flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
             <Spinner
               size="sm"
-              label={isAuthLoading ? 'Đang kiểm tra đăng nhập' : 'Đang chuyển đến trang đăng nhập'}
+              label={showRedirecting ? 'Đang chuyển đến trang đăng nhập' : 'Đang kiểm tra đăng nhập'}
             />
             <span>
-              {isAuthLoading
-                ? 'Đang tải thông tin tài khoản…'
-                : 'Đang chuyển đến trang đăng nhập…'}
+              {showRedirecting
+                ? 'Đang chuyển đến trang đăng nhập…'
+                : 'Đang kiểm tra phiên đăng nhập…'}
             </span>
           </div>
 
@@ -262,9 +276,13 @@ function ProfilePageContent() {
 
             <button
               type="button"
-              onClick={() => {
-                logout();
-                router.push('/');
+              onClick={async () => {
+                isSigningOutRef.current = true;
+                try {
+                  await logout();
+                } finally {
+                  router.replace('/');
+                }
               }}
               disabled={isLoggingOut}
               className="flex w-full items-center justify-center gap-3 rounded-md border border-border bg-card px-4 py-2.5 text-sm font-semibold text-error-ink transition-colors duration-150 hover:bg-error-soft disabled:cursor-not-allowed disabled:opacity-50"
@@ -287,7 +305,13 @@ function ProfilePageContent() {
                 {activeTab === 'profile' ? (
                   <ProfileForm user={user} />
                 ) : activeTab === 'bookings' ? (
-                  <BookingHistoryList bookings={bookings} isLoading={isLoadingBookings} />
+                  <UnifiedTripHub
+                    rawBookings={bookings}
+                    isLoading={isLoadingBookings}
+                    isError={isBookingsError}
+                    error={bookingsError}
+                    onRetry={() => refetchBookings()}
+                  />
                 ) : (
                   <NotificationsPanel
                     notifications={notifications}

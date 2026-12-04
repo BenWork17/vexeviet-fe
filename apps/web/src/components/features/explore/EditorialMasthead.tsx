@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import {
+  ArrowUpDown,
   Bookmark,
   Compass,
   Newspaper,
@@ -21,6 +22,7 @@ import {
 
 export type RegionFilterValue = 'Tất cả' | ExploreRegion;
 export type CategoryFilterValue = 'Tất cả' | ExploreCategory;
+export type ExploreSortValue = 'editorial' | 'price-asc' | 'budget-asc' | 'read-time';
 
 export interface EditorialMastheadProps {
   selectedRegion?: RegionFilterValue;
@@ -29,12 +31,18 @@ export interface EditorialMastheadProps {
   onCategoryChange?: (category: CategoryFilterValue) => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  sortBy?: ExploreSortValue;
+  onSortChange?: (sort: ExploreSortValue) => void;
+  onlyClipped?: boolean;
+  onToggleOnlyClipped?: () => void;
   totalArticlesCount?: number;
   filteredArticlesCount?: number;
   selectedTripCount?: number;
   onOpenTripDrawer?: () => void;
   onScrollToAiConcierge?: () => void;
   onResetFilters?: () => void;
+  onClearAiFilter?: () => void;
+  onTickerClick?: (tickerIndex: number) => void;
   activeAiFilterLabel?: string | null;
 }
 
@@ -45,12 +53,18 @@ export function EditorialMasthead({
   onCategoryChange,
   searchQuery = '',
   onSearchChange,
+  sortBy = 'editorial',
+  onSortChange,
+  onlyClipped = false,
+  onToggleOnlyClipped,
   totalArticlesCount = 12,
   filteredArticlesCount = 12,
   selectedTripCount = 0,
   onOpenTripDrawer,
   onScrollToAiConcierge,
   onResetFilters,
+  onClearAiFilter,
+  onTickerClick,
   activeAiFilterLabel,
 }: EditorialMastheadProps) {
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -67,6 +81,8 @@ export function EditorialMasthead({
     selectedRegion !== 'Tất cả' ||
     selectedCategory !== 'Tất cả' ||
     searchQuery.trim().length > 0 ||
+    onlyClipped ||
+    sortBy !== 'editorial' ||
     Boolean(activeAiFilterLabel);
 
   const regions: RegionFilterValue[] = ['Tất cả', ...EXPLORE_REGIONS];
@@ -93,7 +109,7 @@ export function EditorialMasthead({
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
             <span className="hidden items-center gap-1.5 font-mono text-[11px] text-muted-foreground md:inline-flex">
               <Sun className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>Thời tiết & Mùa vụ: Thời điểm vàng du lịch đường bộ</span>
+              <span>Thời tiết &amp; Mùa vụ: Thời điểm vàng du lịch đường bộ</span>
             </span>
 
             {onScrollToAiConcierge && (
@@ -130,13 +146,25 @@ export function EditorialMasthead({
             <Compass className="h-3 w-3" aria-hidden="true" />
             TIÊU ĐIỂM MÙA NÀY
           </span>
-          <p
-            key={tickerIndex}
-            className="hn-fade-in line-clamp-1 flex-1 font-medium text-foreground"
-            aria-live="polite"
-          >
-            {EDITORIAL_TICKER_ITEMS[tickerIndex]}
-          </p>
+          {onTickerClick ? (
+            <button
+              key={tickerIndex}
+              type="button"
+              onClick={() => onTickerClick(tickerIndex)}
+              className="hn-fade-in line-clamp-1 flex-1 text-left font-medium text-foreground transition-colors hover:text-primary"
+              aria-live="polite"
+            >
+              {EDITORIAL_TICKER_ITEMS[tickerIndex]}
+            </button>
+          ) : (
+            <p
+              key={tickerIndex}
+              className="hn-fade-in line-clamp-1 flex-1 font-medium text-foreground"
+              aria-live="polite"
+            >
+              {EDITORIAL_TICKER_ITEMS[tickerIndex]}
+            </p>
+          )}
           <div className="hidden shrink-0 items-center gap-1 sm:flex" aria-label="Chuyển tin tiêu điểm">
             {EDITORIAL_TICKER_ITEMS.map((_, idx) => (
               <button
@@ -157,11 +185,11 @@ export function EditorialMasthead({
           <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">
             CHUYÊN TRANG BÁO CHÍ DU LỊCH • VĂN HÓA • ĐIỂM VUI CHƠI GIẢI TRÍ
           </p>
-          <h1 className="mx-auto max-w-4xl text-4xl leading-[1.04] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+          <h1 className="explore-masthead-title mx-auto max-w-4xl text-4xl leading-[1.04] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
             Khám Phá Việt Nam
           </h1>
           <p className="mx-auto mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Đọc những bài ký sự chuyên sâu về 12 danh lam thắng cảnh biểu tượng Bắc – Trung – Nam, tích chọn các tọa độ vui chơi giải trí yêu thích và để{' '}
+            Đọc những bài ký sự chuyên sâu về {totalArticlesCount} danh lam thắng cảnh biểu tượng Bắc – Trung – Nam, tích chọn các tọa độ vui chơi giải trí yêu thích và để{' '}
             <strong className="font-semibold text-foreground">AI Concierge</strong> tự động kết nối thành lịch trình xe khách VeXeViet chỉ trong một chạm.
           </p>
         </div>
@@ -197,11 +225,27 @@ export function EditorialMasthead({
                   </button>
                 );
               })}
+
+              {onToggleOnlyClipped && (
+                <button
+                  type="button"
+                  aria-pressed={onlyClipped}
+                  onClick={onToggleOnlyClipped}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-all sm:text-sm ${
+                    onlyClipped
+                      ? 'border border-primary bg-accent text-accent-foreground shadow-2xs'
+                      : 'border border-border bg-card text-foreground hover:border-primary/40 hover:bg-accent'
+                  }`}
+                >
+                  <Bookmark className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Đã ghim ({selectedTripCount})</span>
+                </button>
+              )}
             </div>
 
-            {/* Search Input & Article Counter */}
+            {/* Search Input, Sort & Article Counter */}
             <div className="flex flex-wrap items-center gap-2.5 sm:flex-nowrap">
-              <div className="relative min-w-[240px] flex-1 sm:w-72 lg:w-80">
+              <div className="relative min-w-[220px] flex-1 sm:w-64 lg:w-72">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                   aria-hidden="true"
@@ -226,15 +270,33 @@ export function EditorialMasthead({
                 )}
               </div>
 
+              {onSortChange && (
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 text-xs font-semibold text-foreground">
+                  <ArrowUpDown className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span className="sr-only">Sắp xếp bài báo</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => onSortChange(e.target.value as ExploreSortValue)}
+                    aria-label="Sắp xếp danh sách địa danh"
+                    className="bg-transparent text-xs font-bold text-foreground focus:outline-none"
+                  >
+                    <option value="editorial">Mặc định biên tập</option>
+                    <option value="price-asc">Vé xe rẻ nhất</option>
+                    <option value="budget-asc">Ngân sách tiết kiệm</option>
+                    <option value="read-time">Đọc nhanh nhất</option>
+                  </select>
+                </label>
+              )}
+
               <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                <span className="rounded-lg border border-border bg-card px-2.5 py-2 font-semibold text-foreground">
+                <span className="whitespace-nowrap rounded-lg border border-border bg-card px-2.5 py-2 font-semibold text-foreground">
                   {filteredArticlesCount}/{totalArticlesCount} chuyên đề
                 </span>
                 {hasActiveFilters && onResetFilters && (
                   <button
                     type="button"
                     onClick={onResetFilters}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-card px-2.5 py-2 text-xs font-bold text-primary transition-colors hover:border-primary hover:bg-accent"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-border-strong bg-card px-2.5 py-2 text-xs font-bold text-primary transition-colors hover:border-primary hover:bg-accent"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Đặt lại</span>
@@ -275,6 +337,16 @@ export function EditorialMasthead({
               <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
                 <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
                 <span>Chế độ AI: {activeAiFilterLabel}</span>
+                {onClearAiFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearAiFilter}
+                    aria-label="Tắt bộ lọc AI"
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-primary/15"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
               </span>
             )}
           </div>

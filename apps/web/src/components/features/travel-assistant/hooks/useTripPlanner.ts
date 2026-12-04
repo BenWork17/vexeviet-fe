@@ -13,6 +13,8 @@ import {
   type DayRoutePreview,
   type DeparturePoint,
   type NominatimResult,
+  type PlaceCategory,
+  type PlannerTab,
   type RouteDirectionStep,
   type TravelPlace,
 } from '../types';
@@ -37,26 +39,110 @@ import {
 import { resolveMapColors, type MapColors } from '../TripMapPrimitives';
 import { useRouteSimulation } from './useRouteSimulation';
 
+function buildStarterIds(places: TravelPlace[]): string[] {
+  return places.slice(0, Math.min(3, places.length)).map((place) => place.id);
+}
+
+function buildStarterPlans(places: TravelPlace[]): DayPlan[] {
+  return [{ day: 1, startTime: '08:00', placeIds: buildStarterIds(places) }];
+}
+
+function formatLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseLocalIsoDate(raw?: string | null): Date {
+  if (raw) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+    if (match) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const parsed = new Date(year, month - 1, day);
+      if (
+        parsed.getFullYear() === year &&
+        parsed.getMonth() === month - 1 &&
+        parsed.getDate() === day
+      ) {
+        return parsed;
+      }
+    }
+  }
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/**
+ * Computes the matching return date for an N-day itinerary in local time
+ * (e.g. 1-day trip returns same day; 3-day trip = departureDate + 2 days).
+ */
+export function computeReturnDate(
+  departureDate: string | null | undefined,
+  dayCount: number,
+): string {
+  const start = parseLocalIsoDate(departureDate);
+  const safeDays = Math.max(1, Math.min(MAX_TRIP_DAYS, Math.floor(dayCount) || 1));
+  const offsetDays = Math.max(0, safeDays - 1);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offsetDays);
+  return formatLocalIsoDate(end);
+}
+
+export function buildBusSearchUrl(
+  origin?: string,
+  destination?: string,
+  departureDate?: string | null,
+): string {
+  const params = new URLSearchParams();
+  if (origin?.trim()) params.set('origin', origin.trim());
+  if (destination?.trim()) params.set('destination', destination.trim());
+  if (departureDate?.trim()) params.set('departureDate', departureDate.trim());
+  params.set('passengers', '1');
+  return `/search?${params.toString()}`;
+}
+
+export function buildRoundTripBusSearchUrl(
+  origin: string | undefined,
+  destination: string | undefined,
+  departureDate: string | null | undefined,
+  dayCount: number,
+): string {
+  const resolvedDepartureDate = formatLocalIsoDate(parseLocalIsoDate(departureDate));
+  const returnDate = computeReturnDate(resolvedDepartureDate, dayCount);
+  const params = new URLSearchParams();
+  if (origin?.trim()) params.set('origin', origin.trim());
+  if (destination?.trim()) params.set('destination', destination.trim());
+  params.set('departureDate', resolvedDepartureDate);
+  params.set('returnDate', returnDate);
+  params.set('tripType', 'round-trip');
+  params.set('passengers', '1');
+  return `/search?${params.toString()}`;
+}
+
 export function useTripPlanner(
   destination: string,
   departureDate?: string | null,
   origin?: string,
 ) {
   const guide = useMemo(() => resolveCityGuide(destination), [destination]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => buildStarterIds(guide.places));
   const [userPreference, setUserPreference] = useState('');
   const [dayCount, setDayCount] = useState(1);
   const [activeDayIndex, setActiveDayIndex] = useState(0);
-  const [dayPlans, setDayPlans] = useState<DayPlan[]>(() => createEmptyDayPlans(1));
+  const [dayPlans, setDayPlans] = useState<DayPlan[]>(() => buildStarterPlans(guide.places));
   const [draggedPlaceId, setDraggedPlaceId] = useState<string | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<TravelPlace | null>(null);
+  const [hoveredPlaceId, setHoveredPlaceId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<PlaceCategory | 'all'>('all');
+  const [activeTab, setActiveTab] = useState<PlannerTab>('discover');
   const [compactMap, setCompactMap] = useState(false);
   const [selectedActivitiesByPlace, setSelectedActivitiesByPlace] = useState<
     Record<string, string[]>
   >({});
-  const [selectedLocalTransportIndex, setSelectedLocalTransportIndex] = useState<number | null>(
-    null,
-  );
+  // Default to "Xe máy" (index 1) so one-click AI analysis & OSRM routing work out of the box
+  const [selectedLocalTransportIndex, setSelectedLocalTransportIndex] = useState<number | null>(1);
   const [analysisState, setAnalysisState] = useState<AnalysisState>('idle');
   const [analysisStepIndex, setAnalysisStepIndex] = useState(0);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
@@ -90,6 +176,13 @@ export function useTripPlanner(
     () => guide.places.filter((place) => selectedIds.includes(place.id)),
     [guide.places, selectedIds],
   );
+  const filteredPlaces = useMemo(
+    () =>
+      categoryFilter === 'all'
+        ? guide.places
+        : guide.places.filter((place) => place.category === categoryFilter),
+    [categoryFilter, guide.places],
+  );
   const placesById = useMemo(
     () => new Map(guide.places.map((place) => [place.id, place])),
     [guide.places],
@@ -101,7 +194,10 @@ export function useTripPlanner(
       ),
     [dayPlans, placesById],
   );
-  const activeDayPlaces = selectedPlacesByDay[activeDayIndex] ?? [];
+  const activeDayPlaces = useMemo(
+    () => selectedPlacesByDay[activeDayIndex] ?? [],
+    [activeDayIndex, selectedPlacesByDay],
+  );
   const localTransport =
     selectedLocalTransportIndex === null
       ? null
@@ -113,9 +209,17 @@ export function useTripPlanner(
     [activeDayPlaces, departurePoint],
   );
   const routeDistance = useMemo(() => getRouteDistance(suggestedRoute), [suggestedRoute]);
-  const mapFocusZoom = useMemo(() => Math.max(10, getMapZoom(guide.places) - 1), [guide]);
+  const mapFocusZoom = useMemo(() => Math.max(11, getMapZoom(guide.places)), [guide]);
 
-  const roadRouteLngLat = useMemo(() => toLngLat(roadRoute), [roadRoute]);
+  const effectiveRoadRoute = useMemo<Array<[number, number]>>(() => {
+    if (roadRoute.length > 1) return roadRoute;
+    if (suggestedRoute.length > 1 && routeError) {
+      return suggestedRoute.map((pt) => [pt.lat, pt.lng]);
+    }
+    return [];
+  }, [roadRoute, routeError, suggestedRoute]);
+
+  const roadRouteLngLat = useMemo(() => toLngLat(effectiveRoadRoute), [effectiveRoadRoute]);
   const activeDirectionStep = useMemo(
     () => routeDirections.flat().find((step) => step.id === activeDirectionId) ?? null,
     [activeDirectionId, routeDirections],
@@ -160,23 +264,27 @@ export function useTripPlanner(
   }, [dayRoutePreviews]);
 
   const activeDayPreview = dayRoutePreviews[activeDayIndex] ?? null;
+  const activeDayColor = activeDayPreview?.color ?? DEFAULT_DAY_ROUTE_COLOR;
 
   const simulation = useRouteSimulation({
     activeDayPlaces,
-    roadRoute,
+    roadRoute: effectiveRoadRoute,
     suggestedRoute,
     routeLoading,
   });
 
   useEffect(() => {
     const nextDeparturePoint = toDeparturePoint(guide.startPoint);
-    setSelectedIds([]);
+    setSelectedIds(buildStarterIds(guide.places));
     setUserPreference('');
     setDayCount(1);
     setActiveDayIndex(0);
-    setDayPlans(createEmptyDayPlans(1));
+    setDayPlans(buildStarterPlans(guide.places));
     setDraggedPlaceId(null);
-    setSelectedLocalTransportIndex(null);
+    setSelectedPlace(null);
+    setHoveredPlaceId(null);
+    setCategoryFilter('all');
+    setSelectedLocalTransportIndex(1);
     setExpandedPlaceId(null);
     setExpandedStopIndexes([]);
     setAnalysisState('idle');
@@ -282,7 +390,7 @@ export function useTripPlanner(
         if (!cancelled) {
           setRoadRoute([]);
           setRouteDirections([]);
-          setRouteError('Không thể tải tuyến đường OSRM');
+          setRouteError('Tuyến OSRM tạm gián đoạn — đang dùng đường nối trực tiếp');
         }
       })
       .finally(() => {
@@ -312,7 +420,26 @@ export function useTripPlanner(
     resetAnalysis();
   };
 
+  const clearSelectedPlaces = () => {
+    setSelectedIds([]);
+    setDayPlans(createEmptyDayPlans(dayCount));
+    setSelectedPlace(null);
+    resetAnalysis();
+  };
+
+  const applyStarterItinerary = () => {
+    const starterIds = buildStarterIds(guide.places);
+    setSelectedIds(starterIds);
+    setDayCount(1);
+    setActiveDayIndex(0);
+    setDayPlans([{ day: 1, startTime: '08:00', placeIds: starterIds }]);
+    resetAnalysis();
+  };
+
   const movePlaceToDay = (placeId: string, targetDayIndex: number, targetIndex?: number) => {
+    if (!selectedIds.includes(placeId)) {
+      setSelectedIds((current) => [...current, placeId]);
+    }
     setDayPlans((current) =>
       movePlaceBetweenDayPlans(current, placeId, targetDayIndex, targetIndex),
     );
@@ -334,28 +461,30 @@ export function useTripPlanner(
   };
 
   const togglePlace = (id: string) => {
-    setSelectedIds((current) => {
-      if (current.includes(id)) {
-        setDayPlans((plans) =>
-          plans.map((plan) => ({
-            ...plan,
-            placeIds: plan.placeIds.filter((placeId) => placeId !== id),
-          })),
-        );
-        return current.filter((item) => item !== id);
-      }
+    const isRemoving = selectedIds.includes(id);
+    if (isRemoving) {
+      setSelectedIds((current) => current.filter((item) => item !== id));
+      setDayPlans((plans) =>
+        plans.map((plan) => ({
+          ...plan,
+          placeIds: plan.placeIds.filter((placeId) => placeId !== id),
+        })),
+      );
+    } else {
+      setSelectedIds((current) => (current.includes(id) ? current : [...current, id]));
       setDayPlans((plans) => movePlaceBetweenDayPlans(plans, id, activeDayIndex));
-      return [...current, id];
-    });
+    }
     resetAnalysis();
   };
 
-  const addPlaceToTrip = (id: string) => {
+  const addPlaceToTrip = (id: string, targetDayIndex?: number) => {
+    const dayIdx = targetDayIndex ?? activeDayIndex;
     if (!selectedIds.includes(id)) {
       setSelectedIds((current) => [...current, id]);
-      setDayPlans((plans) => movePlaceBetweenDayPlans(plans, id, activeDayIndex));
-      resetAnalysis();
     }
+    setDayPlans((plans) => movePlaceBetweenDayPlans(plans, id, dayIdx));
+    setActiveDayIndex(dayIdx);
+    resetAnalysis();
     setSelectedPlace(null);
   };
 
@@ -425,6 +554,7 @@ export function useTripPlanner(
     }
     if (analysisState === 'loading') return;
 
+    setActiveTab('ai');
     setAnalysisState('loading');
     setAnalysisStepIndex(0);
     setAnalysisResult(null);
@@ -474,11 +604,19 @@ export function useTripPlanner(
     guide,
     selectedIds,
     selectedPlaces,
+    filteredPlaces,
+    categoryFilter,
+    setCategoryFilter,
+    hoveredPlaceId,
+    setHoveredPlaceId,
+    activeTab,
+    setActiveTab,
     userPreference,
     setUserPreference,
     dayCount,
     activeDayIndex,
     setActiveDayIndex,
+    activeDayColor,
     draggedPlaceId,
     setDraggedPlaceId,
     selectedPlace,
@@ -527,6 +665,9 @@ export function useTripPlanner(
     resetAnalysis,
     updateDayCount,
     autoDistributeSelectedPlaces,
+    clearSelectedPlaces,
+    applyStarterItinerary,
+    movePlaceToDay,
     updateDayStartTime,
     handlePlaceDrop,
     togglePlace,

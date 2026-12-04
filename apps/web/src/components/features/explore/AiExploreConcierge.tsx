@@ -1,32 +1,23 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  AudioLines,
   BookOpen,
   Bookmark,
   Bus,
-  Camera,
   Check,
   ChevronDown,
   ChevronUp,
-  Compass,
-  Play,
+  Orbit,
   RotateCcw,
   Send,
   Sparkles,
-  Square,
-  TrendingUp,
-  Volume2,
   Wand2,
 } from 'lucide-react';
 import {
-  AI_NEXT_GEN_FEATURES,
   AI_QUICK_PROMPTS,
-  EXPLORE_DESTINATIONS,
   EXPLORE_VIBES,
-  buildSearchRouteUrl,
   formatVndCurrency,
   matchDestinationsByAiPromptOrVibe,
   type AiMatchResult,
@@ -37,6 +28,8 @@ import {
   type ExploreVibeId,
   type ScoredExploreDestination,
 } from '@/lib/data/explore-destinations';
+import { AiNextGenLab } from './AiNextGenLab';
+import { buildExploreSearchUrl } from './hooks/useExploreStorage';
 
 export interface AiExploreConciergeProps {
   /** Controlled or uncontrolled prompt query */
@@ -48,16 +41,19 @@ export interface AiExploreConciergeProps {
   onSetVibes?: (vibes: ExploreVibeId[]) => void;
   /** Optional region & budget filters */
   selectedRegion?: 'Tất cả' | ExploreRegion;
+  onRegionChange?: (region: 'Tất cả' | ExploreRegion) => void;
   selectedBudget?: 'Tất cả' | BudgetLevel;
   onBudgetChange?: (budget: 'Tất cả' | BudgetLevel) => void;
   /** Precomputed AI match result or computed internally */
   aiMatchResult?: AiMatchResult;
   onAiMatchChange?: (result: AiMatchResult, isActive: boolean) => void;
-  /** Destination selection & reading callbacks */
+  /** Destination selection, reading & 3D callbacks */
   selectedDestinationIds?: string[];
   onToggleSelectDestination?: (destinationId: string) => void;
   onSelectMultipleDestinations?: (destinationIds: string[]) => void;
   onReadArticle?: (destination: ExploreDestination) => void;
+  onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onOpenTripDrawer?: () => void;
   onResetAi?: () => void;
 }
 
@@ -68,6 +64,7 @@ export function AiExploreConcierge({
   onToggleVibe,
   onSetVibes,
   selectedRegion = 'Tất cả',
+  onRegionChange,
   selectedBudget: controlledBudget,
   onBudgetChange,
   aiMatchResult: externalMatchResult,
@@ -76,6 +73,8 @@ export function AiExploreConcierge({
   onToggleSelectDestination,
   onSelectMultipleDestinations,
   onReadArticle,
+  onOpen3DCamera,
+  onOpenTripDrawer,
   onResetAi,
 }: AiExploreConciergeProps) {
   const [internalQuery, setInternalQuery] = useState('');
@@ -83,15 +82,20 @@ export function AiExploreConcierge({
   const [internalBudget, setInternalBudget] = useState<'Tất cả' | BudgetLevel>('Tất cả');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [showNextGenShowcase, setShowNextGenShowcase] = useState(false);
+  const [promptHint, setPromptHint] = useState<string | null>(null);
 
-  // Interactive demo states inside Next-Gen AI Showcase
-  const [audioDestId, setAudioDestId] = useState<string>(EXPLORE_DESTINATIONS[0]?.id ?? '');
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [visualDemoIndex, setVisualDemoIndex] = useState(0);
+  const promptInputRef = useRef<HTMLInputElement>(null);
 
   const query = controlledQuery !== undefined ? controlledQuery : internalQuery;
   const selectedVibes = controlledVibes !== undefined ? controlledVibes : internalVibes;
   const budget = controlledBudget !== undefined ? controlledBudget : internalBudget;
+
+  // Clear local active preset if parent resets all filters externally
+  useEffect(() => {
+    if (!query.trim() && selectedVibes.length === 0 && budget === 'Tất cả') {
+      setActivePresetId(null);
+    }
+  }, [query, selectedVibes.length, budget]);
 
   const isAiActive =
     query.trim().length > 0 || selectedVibes.length > 0 || budget !== 'Tất cả' || Boolean(activePresetId);
@@ -111,6 +115,7 @@ export function AiExploreConcierge({
   const handleQueryChange = (nextQuery: string) => {
     setInternalQuery(nextQuery);
     onPromptQueryChange?.(nextQuery);
+    setPromptHint(null);
     if (!nextQuery.trim()) {
       setActivePresetId(null);
     }
@@ -118,6 +123,7 @@ export function AiExploreConcierge({
 
   const handleToggleVibe = (vibeId: ExploreVibeId) => {
     setActivePresetId(null);
+    setPromptHint(null);
     if (onToggleVibe) {
       onToggleVibe(vibeId);
       return;
@@ -130,34 +136,52 @@ export function AiExploreConcierge({
   };
 
   const handleApplyPreset = (preset: AiQuickPromptPreset) => {
+    setPromptHint(null);
     setActivePresetId(preset.id);
     setInternalQuery(preset.prompt);
     onPromptQueryChange?.(preset.prompt);
     setInternalVibes(preset.vibes);
     onSetVibes?.(preset.vibes);
-    if (preset.budgetLevel) {
-      setInternalBudget(preset.budgetLevel);
-      onBudgetChange?.(preset.budgetLevel);
-    } else {
-      setInternalBudget('Tất cả');
-      onBudgetChange?.('Tất cả');
+
+    if (preset.region) {
+      onRegionChange?.(preset.region);
+    } else if (selectedRegion !== 'Tất cả') {
+      onRegionChange?.('Tất cả');
     }
+
+    const nextBudget: 'Tất cả' | BudgetLevel = preset.budgetLevel ?? 'Tất cả';
+    setInternalBudget(nextBudget);
+    onBudgetChange?.(nextBudget);
+
     const nextResult = matchDestinationsByAiPromptOrVibe(
       preset.prompt,
       preset.vibes,
-      preset.region ?? (selectedRegion === 'Tất cả' ? undefined : selectedRegion),
+      preset.region,
       preset.budgetLevel,
     );
     onAiMatchChange?.(nextResult, true);
   };
 
   const handleBudgetSelect = (nextBudget: 'Tất cả' | BudgetLevel) => {
+    setPromptHint(null);
     setInternalBudget(nextBudget);
     onBudgetChange?.(nextBudget);
   };
 
+  const handleSubmitPrompt = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!query.trim() && selectedVibes.length === 0 && budget === 'Tất cả') {
+      setPromptHint('Hãy nhập mong muốn chuyến đi hoặc chọn nhanh 1 phong cách trải nghiệm bên dưới.');
+      promptInputRef.current?.focus();
+      return;
+    }
+    setPromptHint(null);
+    onAiMatchChange?.(computedMatchResult, true);
+  };
+
   const handleResetAll = () => {
     setActivePresetId(null);
+    setPromptHint(null);
     setInternalQuery('');
     setInternalVibes([]);
     setInternalBudget('Tất cả');
@@ -182,10 +206,21 @@ export function AiExploreConcierge({
     }
   };
 
-  const selectedAudioDest =
-    EXPLORE_DESTINATIONS.find((d) => d.id === audioDestId) ?? EXPLORE_DESTINATIONS[0]!;
-  const visualDemoDestinations = EXPLORE_DESTINATIONS.slice(0, 4);
-  const currentVisualDest = visualDemoDestinations[visualDemoIndex] ?? EXPLORE_DESTINATIONS[0]!;
+  const handleTriggerNextGenFeature = (featureId: string) => {
+    if (featureId === 'seasonal-pulse') {
+      const preset = AI_QUICK_PROMPTS.find((p) => p.id === 'cloud-healing');
+      if (preset) handleApplyPreset(preset);
+    } else if (featureId === 'crowd-forecast') {
+      const preset = AI_QUICK_PROMPTS.find((p) => p.id === 'budget-weekend');
+      if (preset) handleApplyPreset(preset);
+    } else if (featureId === 'smart-bundler') {
+      if (selectedDestinationIds.length === 0) {
+        handleClipTopThree();
+      } else {
+        onOpenTripDrawer?.();
+      }
+    }
+  };
 
   return (
     <section
@@ -204,11 +239,11 @@ export function AiExploreConcierge({
                   BAN BIÊN TẬP AI • BÁO CHÍ CÁ NHÂN HÓA
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
-                  AI VIBE & PERSONA MATCHER + LẬP LỊCH TRÌNH VUI CHƠI
+                  AI VIBE &amp; PERSONA MATCHER + LẬP LỊCH TRÌNH VUI CHƠI
                 </span>
               </div>
               <h2 id="ai-concierge-heading" className="text-xl text-foreground sm:text-2xl">
-                Trợ Lý AI Thiết Kế Ấn Phẩm & Điểm Vui Chơi Theo Gu Của Bạn
+                Trợ Lý AI Thiết Kế Ấn Phẩm &amp; Điểm Vui Chơi Theo Gu Của Bạn
               </h2>
             </div>
 
@@ -245,12 +280,13 @@ export function AiExploreConcierge({
           <div className="space-y-5 p-5 sm:p-7">
             {/* Natural Language Prompt Input */}
             <div className="grid gap-3 lg:grid-cols-12 lg:items-center">
-              <div className="relative lg:col-span-8">
+              <form onSubmit={handleSubmitPrompt} className="relative lg:col-span-8">
                 <Sparkles
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-primary"
                   aria-hidden="true"
                 />
                 <input
+                  ref={promptInputRef}
                   type="text"
                   value={query}
                   onChange={(e) => handleQueryChange(e.target.value)}
@@ -259,14 +295,13 @@ export function AiExploreConcierge({
                   className="h-12 w-full rounded-xl border border-input bg-field pr-28 pl-10 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                 />
                 <button
-                  type="button"
-                  onClick={() => onAiMatchChange?.(computedMatchResult, true)}
+                  type="submit"
                   className="absolute top-1.5 right-1.5 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Biên tập</span>
                 </button>
-              </div>
+              </form>
 
               {/* Budget Level Selector */}
               <div className="flex flex-wrap items-center gap-1.5 lg:col-span-4 lg:justify-end">
@@ -290,6 +325,12 @@ export function AiExploreConcierge({
                 ))}
               </div>
             </div>
+
+            {promptHint && (
+              <p role="status" className="text-xs font-semibold text-primary">
+                {promptHint}
+              </p>
+            )}
 
             {/* 4 Quick Vibe Preset Chips */}
             <div className="space-y-2">
@@ -434,11 +475,16 @@ export function AiExploreConcierge({
                         </div>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2.5">
-                        <span className="font-mono text-[11px] font-bold text-primary">
-                          Xe từ {item.busPriceFormatted}
-                        </span>
-                        <div className="flex items-center gap-1.5">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                        <Link
+                          href={buildExploreSearchUrl(item.province, item.suggestedOrigin)}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-primary hover:underline"
+                          title={`Tìm xe ${item.suggestedOrigin} → ${item.province}`}
+                        >
+                          <Bus className="h-3 w-3" aria-hidden="true" />
+                          <span>Từ {item.busPriceFormatted}</span>
+                        </Link>
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => onReadArticle?.(item)}
@@ -447,6 +493,17 @@ export function AiExploreConcierge({
                             <BookOpen className="h-3 w-3" aria-hidden="true" />
                             <span>Đọc</span>
                           </button>
+                          {onOpen3DCamera && (
+                            <button
+                              type="button"
+                              onClick={() => onOpen3DCamera(item)}
+                              aria-label={`Xem Street View 360° tại ${item.displayLocation}`}
+                              title="Street View 360°"
+                              className="inline-flex items-center justify-center rounded-lg border border-border px-1.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:text-primary"
+                            >
+                              <Orbit className="h-3 w-3 text-primary" aria-hidden="true" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onToggleSelectDestination?.(item.id)}
@@ -479,178 +536,13 @@ export function AiExploreConcierge({
 
             {/* Collapsible Next-Gen AI Feature Showcase Drawer */}
             {showNextGenShowcase && (
-              <div className="hn-fade-in space-y-5 rounded-2xl border border-border-strong bg-surface-soft p-5">
-                <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-widest text-primary">
-                      PHÒNG LAB DU LỊCH THÔNG MINH VEXÉVIET AI
-                    </span>
-                    <h3 className="text-lg text-foreground sm:text-xl">
-                      5 Công Nghệ AI Thế Hệ Mới Cho Hành Trình Khám Phá Việt Nam
-                    </h3>
-                  </div>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    Trải nghiệm trực tiếp Audio Báo Nói & Nhận diện Điểm đến bên dưới
-                  </span>
-                </div>
-
-                {/* 5 Feature Cards */}
-                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-                  {AI_NEXT_GEN_FEATURES.map((feat) => (
-                    <div
-                      key={feat.id}
-                      className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs"
-                    >
-                      <div className="space-y-2">
-                        <span className="inline-block rounded bg-accent px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-accent-foreground">
-                          {feat.badge}
-                        </span>
-                        <h4 className="text-base leading-snug text-foreground">{feat.title}</h4>
-                        <p className="text-xs font-bold text-primary">{feat.subtitle}</p>
-                        <p className="text-xs leading-relaxed text-muted-foreground">
-                          {feat.description}
-                        </p>
-                      </div>
-                      <div className="mt-3 border-t border-border pt-2.5 font-mono text-[11px] font-semibold text-foreground">
-                        <TrendingUp className="mr-1 inline h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        {feat.liveMetric}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Interactive Demo Widgets: 1) AI Audio Magazine Narrator & 2) AI Visual Spot Finder */}
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {/* Demo 1: AI Audio Magazine Narrator */}
-                  <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                      <div className="flex items-center gap-2">
-                        <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
-                        <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-foreground">
-                          BÁO NÓI AI TRÊN XE KHÁCH (AUDIO MAGAZINE PREVIEW)
-                        </span>
-                      </div>
-                      <select
-                        value={audioDestId}
-                        onChange={(e) => {
-                          setAudioDestId(e.target.value);
-                          setIsPlayingAudio(false);
-                        }}
-                        aria-label="Chọn địa danh nghe tóm tắt báo nói AI"
-                        className="rounded-lg border border-input bg-field px-2.5 py-1 text-xs font-semibold text-foreground"
-                      >
-                        {EXPLORE_DESTINATIONS.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.displayLocation}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="mt-3 space-y-3">
-                      <p className="rounded-lg bg-surface-soft p-3 text-xs leading-relaxed italic text-foreground">
-                        “{selectedAudioDest.aiAudioSummary}”
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsPlayingAudio((p) => !p)}
-                          className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
-                        >
-                          {isPlayingAudio ? (
-                            <>
-                              <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Tạm dừng bản tin Audio AI</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Nghe thuyết minh điểm đến (01:15)</span>
-                            </>
-                          )}
-                        </button>
-                        {isPlayingAudio && (
-                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-primary">
-                            <AudioLines className="h-4 w-4 animate-pulse" aria-hidden="true" />
-                            Đang phát bản tin di sản...
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Demo 2: AI Visual Spot Finder */}
-                  <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                      <div className="flex items-center gap-2">
-                        <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
-                        <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-foreground">
-                          AI VISUAL SPOT FINDER (NHẬN DIỆN TỌA ĐỘ QUA ẢNH)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {visualDemoDestinations.map((d, idx) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => setVisualDemoIndex(idx)}
-                            className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
-                              visualDemoIndex === idx
-                                ? 'bg-primary text-primary-foreground'
-                                : 'bg-surface-soft text-muted-foreground hover:text-foreground'
-                            }`}
-                          >
-                            Ảnh #{idx + 1}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-                      <img
-                        src={currentVisualDest.heroImage}
-                        alt={currentVisualDest.displayLocation}
-                        className="h-20 w-28 shrink-0 rounded-lg border border-border object-cover"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-foreground">
-                            AI Định danh: {currentVisualDest.displayLocation}
-                          </span>
-                          <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                            Khớp 98.4%
-                          </span>
-                        </div>
-                        <p className="line-clamp-1 text-muted-foreground">
-                          Mùa đẹp nhất: {currentVisualDest.bestMonths} • Tọa độ:{' '}
-                          {currentVisualDest.coordinates[0].toFixed(2)}°N,{' '}
-                          {currentVisualDest.coordinates[1].toFixed(2)}°E
-                        </p>
-                        <div className="flex items-center gap-3 pt-1">
-                          <Link
-                            href={buildSearchRouteUrl(currentVisualDest)}
-                            className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
-                          >
-                            <Bus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>
-                              Tuyến {currentVisualDest.suggestedOrigin} → {currentVisualDest.province} (
-                              {currentVisualDest.busPriceFormatted})
-                            </span>
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => onReadArticle?.(currentVisualDest)}
-                            className="inline-flex items-center gap-1 font-bold text-foreground hover:text-primary"
-                          >
-                            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Xem bài báo</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <AiNextGenLab
+                selectedDestinationIds={selectedDestinationIds}
+                onToggleSelectDestination={onToggleSelectDestination}
+                onReadArticle={onReadArticle}
+                onOpen3DCamera={onOpen3DCamera}
+                onTriggerFeatureAction={handleTriggerNextGenFeature}
+              />
             )}
           </div>
         </div>

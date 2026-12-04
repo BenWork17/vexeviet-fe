@@ -6,8 +6,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Bookmark,
   Camera,
-  CheckSquare,
+  Check,
   Compass,
   ExternalLink,
   Eye,
@@ -26,7 +27,6 @@ import {
   Play,
   Plus,
   RotateCcw,
-  Square,
   Sun,
   Sunrise,
   Sunset,
@@ -47,12 +47,15 @@ import {
   normalizeAngle360,
   type Camera3DVantagePointItem,
 } from './camera-3d/GeoGuessrCompassBar';
+import { CameraHotspotCard } from './camera-3d/CameraHotspotCard';
 import { useCameraChoreography } from './camera-3d/useCameraChoreography';
 
 export type { Camera3DVantagePointItem };
 
 export interface Destination3DCameraViewProps {
   destination: ExploreDestination;
+  isSelected?: boolean;
+  onToggleSelect?: (destinationId: string) => void;
   selectedHighlightIds?: string[];
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
   isEmbedded?: boolean;
@@ -63,12 +66,16 @@ export interface Destination3DCameraModalProps {
   destination: ExploreDestination | null;
   isOpen?: boolean;
   onClose: () => void;
+  isSelected?: boolean;
+  onToggleSelect?: (destinationId: string) => void;
   selectedHighlightIds?: string[];
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
 }
 
 export function Destination3DCameraView({
   destination,
+  isSelected = false,
+  onToggleSelect,
   selectedHighlightIds = [],
   onToggleHighlight,
   isEmbedded = false,
@@ -85,6 +92,8 @@ export function Destination3DCameraView({
     svResetCounter,
     svLoading,
     setSvLoading,
+    svTimedOut,
+    setSvTimedOut,
     miniMapExpanded,
     setMiniMapExpanded,
     miniMapPinned,
@@ -115,11 +124,12 @@ export function Destination3DCameraView({
     setActiveHotspotId,
     mapRef,
     miniMapRef,
+    sphereStageRef,
     handleSelectVantage,
     handleSpherePointerDown,
     handleSpherePointerMove,
     handleSpherePointerUp,
-    handleSphereWheel,
+    handleSphereKeyDown,
     handleResetView,
     highlightHotspots,
     mapStyles,
@@ -130,6 +140,18 @@ export function Destination3DCameraView({
     travelUrl,
     stripTranslatePercent,
   } = useCameraChoreography(destination);
+
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const handleEscFullscreen = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscFullscreen, true);
+    return () => window.removeEventListener('keydown', handleEscFullscreen, true);
+  }, [isFullscreen, setIsFullscreen]);
 
   return (
     <div
@@ -198,6 +220,31 @@ export function Destination3DCameraView({
               <span>Flycam 3D Vệ Tinh</span>
             </button>
           </div>
+
+          {onToggleSelect && (
+            <button
+              type="button"
+              onClick={() => onToggleSelect(destination.id)}
+              aria-pressed={isSelected}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                isSelected
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-primary/40 bg-accent text-accent-foreground hover:bg-primary hover:text-primary-foreground'
+              }`}
+            >
+              {isSelected ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Đã ghim</span>
+                </>
+              ) : (
+                <>
+                  <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Ghim</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -388,9 +435,38 @@ export function Destination3DCameraView({
               allowFullScreen
               loading="eager"
               referrerPolicy="no-referrer-when-downgrade"
-              onLoad={() => setSvLoading(false)}
+              onLoad={() => {
+                setSvLoading(false);
+                setSvTimedOut(false);
+              }}
               className="h-full w-full border-0"
             />
+
+            {svTimedOut && (
+              <div
+                role="status"
+                className="absolute top-16 left-3 z-30 flex max-w-md flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-black/85 px-3 py-2 text-xs text-white shadow-lg backdrop-blur-md"
+              >
+                <span className="flex-1 text-white/90">
+                  Street View tải chậm hoặc bị chặn trên trình duyệt này?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCameraMode('sphere-360')}
+                  className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-primary-deep"
+                >
+                  Dùng 360° Sphere
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSvTimedOut(false)}
+                  aria-label="Ẩn thông báo"
+                  className="rounded-full p-0.5 text-white/70 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col gap-1.5">
               <div className="inline-flex items-center gap-2 rounded-lg bg-black/75 px-3 py-1.5 font-mono text-[11px] font-bold text-white shadow-md backdrop-blur-md">
@@ -485,12 +561,15 @@ export function Destination3DCameraView({
 
         {cameraMode === 'sphere-360' && (
           <div
+            ref={sphereStageRef}
+            tabIndex={0}
+            aria-label={`Khung xoay Toàn Cảnh 360° tại ${activeVantage.label}. Dùng chuột kéo hoặc phím mũi tên trái phải để xoay.`}
             onPointerDown={handleSpherePointerDown}
             onPointerMove={handleSpherePointerMove}
             onPointerUp={handleSpherePointerUp}
             onPointerCancel={handleSpherePointerUp}
-            onWheel={handleSphereWheel}
-            className={`relative h-full w-full touch-none overflow-hidden select-none ${
+            onKeyDown={handleSphereKeyDown}
+            className={`relative h-full w-full touch-none overflow-hidden select-none focus-visible:outline-none ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -626,54 +705,13 @@ export function Destination3DCameraView({
               </p>
             </div>
 
-            {activeHotspotId && (
-              <div className="absolute right-4 bottom-4 z-20 hidden w-64 rounded-xl border border-primary/50 bg-card/95 p-3 text-xs text-foreground shadow-xl backdrop-blur-md md:block">
-                {(() => {
-                  const spot =
-                    destination.highlights.find((h) => h.id === activeHotspotId) ??
-                    destination.highlights[0];
-                  if (!spot) return null;
-                  const isChecked = selectedHighlightIds.includes(spot.id);
-                  return (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-extrabold uppercase text-primary">
-                          ĐIỂM VUI CHƠI TRONG TẦM NHÌN
-                        </span>
-                        <span className="font-mono text-[10px] font-bold text-primary">
-                          {spot.estimatedCost}
-                        </span>
-                      </div>
-                      <p className="font-bold text-foreground">{spot.title}</p>
-                      <p className="line-clamp-2 text-[11px] text-muted-foreground">{spot.description}</p>
-                      {onToggleHighlight && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleHighlight(spot.id, destination.id)}
-                          className={`mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
-                            isChecked
-                              ? 'bg-primary text-primary-foreground'
-                              : 'border border-primary/40 bg-accent text-accent-foreground hover:bg-primary hover:text-primary-foreground'
-                          }`}
-                        >
-                          {isChecked ? (
-                            <>
-                              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Đã ghim vào lịch trình</span>
-                            </>
-                          ) : (
-                            <>
-                              <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Tích chọn điểm vui chơi</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
+            <CameraHotspotCard
+              destination={destination}
+              activeHotspotId={activeHotspotId}
+              selectedHighlightIds={selectedHighlightIds}
+              onToggleHighlight={onToggleHighlight}
+              onDismiss={() => setActiveHotspotId(null)}
+            />
           </div>
         )}
 
@@ -764,6 +802,14 @@ export function Destination3DCameraView({
               <span>|</span>
               <span>HDG: {normalizeAngle360(mapBearing)}°</span>
             </div>
+
+            <CameraHotspotCard
+              destination={destination}
+              activeHotspotId={activeHotspotId}
+              selectedHighlightIds={selectedHighlightIds}
+              onToggleHighlight={onToggleHighlight}
+              onDismiss={() => setActiveHotspotId(null)}
+            />
           </div>
         )}
       </div>
@@ -852,18 +898,25 @@ export function Destination3DCameraModal({
   destination,
   isOpen = true,
   onClose,
+  isSelected = false,
+  onToggleSelect,
   selectedHighlightIds = [],
   onToggleHighlight,
 }: Destination3DCameraModalProps) {
   useEffect(() => {
     if (!destination || !isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [destination, isOpen, onClose]);
 
   if (!destination || !isOpen) return null;
@@ -881,6 +934,8 @@ export function Destination3DCameraModal({
       <div className="hn-sheet-up w-full max-w-6xl shadow-2xl">
         <Destination3DCameraView
           destination={destination}
+          isSelected={isSelected}
+          onToggleSelect={onToggleSelect}
           selectedHighlightIds={selectedHighlightIds}
           onToggleHighlight={onToggleHighlight}
           isEmbedded={false}

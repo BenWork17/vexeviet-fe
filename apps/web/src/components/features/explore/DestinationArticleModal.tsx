@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  AudioLines,
+  ArrowRight,
   BookOpen,
   Bookmark,
   Bus,
@@ -14,6 +14,7 @@ import {
   MapPin,
   Orbit,
   Play,
+  Share2,
   Sparkles,
   Square,
   Sun,
@@ -23,12 +24,21 @@ import {
   X,
 } from 'lucide-react';
 import {
-  buildSearchRouteUrl,
-  buildTravelPlannerUrl,
+  EXPLORE_DESTINATIONS,
   formatVndCurrency,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
 import { Destination3DCameraView } from './Destination3DCameraModal';
+import {
+  formatAudioClock,
+  useSpeechNarration,
+} from './hooks/useSpeechNarration';
+import {
+  buildArticleShareUrl,
+  buildExploreSearchUrl,
+  buildExploreTravelUrl,
+  shareOrCopyUrl,
+} from './hooks/useExploreStorage';
 
 export interface DestinationArticleModalProps {
   destination: ExploreDestination | null;
@@ -41,6 +51,8 @@ export interface DestinationArticleModalProps {
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
   initialTab?: 'article' | 'camera-3d';
   onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onSelectDestination?: (destination: ExploreDestination) => void;
+  onShareArticle?: (destination: ExploreDestination) => void;
 }
 
 const FALLBACK_MODAL_IMG =
@@ -56,20 +68,39 @@ export function DestinationArticleModal({
   selectedHighlightIds = [],
   onToggleHighlight,
   initialTab = 'article',
+  onSelectDestination,
+  onShareArticle,
 }: DestinationArticleModalProps) {
   const activeDestination = propDestination ?? article ?? null;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [brokenImageUrls, setBrokenImageUrls] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<'article' | 'camera-3d'>(initialTab);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const narration = useSpeechNarration(activeDestination?.id);
+  const { stop: stopNarration } = narration;
 
   useEffect(() => {
     setActiveImageIndex(0);
-    setIsPlayingAudio(false);
+    setBrokenImageUrls(new Set());
     setActiveTab(initialTab);
+    setCopiedShare(false);
+    scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [activeDestination?.id, initialTab]);
+
+  // Stop narration when modal closes or user switches to 3D Camera tab
+  useEffect(() => {
+    if (!isOpen || !activeDestination || activeTab !== 'article') {
+      stopNarration();
+    }
+  }, [isOpen, activeDestination, activeTab, stopNarration]);
 
   useEffect(() => {
     if (!activeDestination || !isOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -77,18 +108,68 @@ export function DestinationArticleModal({
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [activeDestination, isOpen, onClose]);
+
+  const relatedDestinations = useMemo(() => {
+    if (!activeDestination) return [];
+    return EXPLORE_DESTINATIONS.filter((d) => d.id !== activeDestination.id)
+      .map((d) => {
+        const sameRegion = d.region === activeDestination.region ? 2 : 0;
+        const sharedVibes = d.vibes.filter((v) => activeDestination.vibes.includes(v)).length;
+        return { dest: d, score: sameRegion + sharedVibes };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((item) => item.dest);
+  }, [activeDestination]);
 
   if (!activeDestination || !isOpen) return null;
 
   const allImages = Array.from(
     new Set([activeDestination.heroImage, ...(activeDestination.gallery || [])]),
   );
-  const currentImage = allImages[activeImageIndex] || activeDestination.heroImage;
+  const rawCurrentImage = allImages[activeImageIndex] || activeDestination.heroImage;
+  const currentImage = brokenImageUrls.has(rawCurrentImage) ? FALLBACK_MODAL_IMG : rawCurrentImage;
 
-  const searchUrl = buildSearchRouteUrl(activeDestination);
-  const travelUrl = buildTravelPlannerUrl(activeDestination);
+  const searchUrl = buildExploreSearchUrl(
+    activeDestination.province,
+    activeDestination.suggestedOrigin,
+  );
+  const travelUrl = buildExploreTravelUrl(
+    activeDestination.province,
+    activeDestination.suggestedOrigin,
+  );
+
+  const handleMarkBroken = (url: string) => {
+    setBrokenImageUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
+
+  const handleShare = async () => {
+    if (onShareArticle) {
+      onShareArticle(activeDestination);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+      return;
+    }
+    const status = await shareOrCopyUrl({
+      title: activeDestination.title,
+      text: activeDestination.standfirst || activeDestination.subtitle,
+      url: buildArticleShareUrl(activeDestination),
+    });
+    if (status !== 'failed') {
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+    }
+  };
 
   const checkedHighlights = activeDestination.highlights.filter((h) =>
     selectedHighlightIds.includes(h.id),
@@ -168,6 +249,25 @@ export function DestinationArticleModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleShare}
+              aria-label={`Chia sẻ bài viết ${activeDestination.displayLocation}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
+                  <span className="hidden sm:inline">Đã chép link</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span className="hidden sm:inline">Chia sẻ</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => onToggleSelect?.(activeDestination.id)}
               aria-pressed={isSelected}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
@@ -201,7 +301,7 @@ export function DestinationArticleModal({
         </div>
 
         {/* Scrollable Body: Switches between Editorial Article and Embedded 3D Camera Viewfinder */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-6 sm:px-8">
+        <div ref={scrollContainerRef} className="flex-1 space-y-6 overflow-y-auto px-5 py-6 sm:px-8">
           {activeTab === 'camera-3d' ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,7 +310,7 @@ export function DestinationArticleModal({
                     TRẢI NGHIỆM NHÌN XUNG QUANH 360° • {activeDestination.displayLocation}
                   </span>
                   <h2 id="modal-article-title" className="text-xl text-foreground sm:text-2xl">
-                    Street View 360° & Flycam Thực Tế Tại Điểm Đến
+                    Street View 360° &amp; Flycam Thực Tế Tại Điểm Đến
                   </h2>
                 </div>
                 <button
@@ -225,6 +325,8 @@ export function DestinationArticleModal({
 
               <Destination3DCameraView
                 destination={activeDestination}
+                isSelected={isSelected}
+                onToggleSelect={onToggleSelect}
                 selectedHighlightIds={selectedHighlightIds}
                 onToggleHighlight={onToggleHighlight}
                 isEmbedded={true}
@@ -284,9 +386,7 @@ export function DestinationArticleModal({
                     <img
                       src={currentImage}
                       alt={activeDestination.title}
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = FALLBACK_MODAL_IMG;
-                      }}
+                      onError={() => handleMarkBroken(rawCurrentImage)}
                       className="h-full w-full object-cover"
                     />
                     <button
@@ -320,8 +420,9 @@ export function DestinationArticleModal({
                         }`}
                       >
                         <img
-                          src={imgUrl}
+                          src={brokenImageUrls.has(imgUrl) ? FALLBACK_MODAL_IMG : imgUrl}
                           alt={`Ảnh góc nhìn ${idx + 1}`}
+                          onError={() => handleMarkBroken(imgUrl)}
                           className="h-full w-full object-cover"
                         />
                       </button>
@@ -330,7 +431,7 @@ export function DestinationArticleModal({
                 )}
               </div>
 
-              {/* AI Audio Narrator Bar inside Article */}
+              {/* Real AI Audio Narrator Bar inside Article */}
               <div className="rounded-xl border border-primary/30 bg-accent/55 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
@@ -341,18 +442,27 @@ export function DestinationArticleModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsPlayingAudio((p) => !p)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
+                    onClick={() =>
+                      narration.toggle(
+                        `${activeDestination.title}. ${activeDestination.aiAudioSummary}`,
+                      )
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
                   >
-                    {isPlayingAudio ? (
+                    {narration.isPlaying ? (
                       <>
-                        <AudioLines className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+                        <span className="explore-audio-bars" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                          <span />
+                        </span>
                         <span>Đang đọc bài báo... (Dừng)</span>
                       </>
                     ) : (
                       <>
                         <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Nghe tóm tắt bài báo (60 giây)</span>
+                        <span>Nghe tóm tắt bài báo</span>
                       </>
                     )}
                   </button>
@@ -360,6 +470,27 @@ export function DestinationArticleModal({
                 <p className="mt-2 text-xs leading-relaxed italic text-foreground">
                   “{activeDestination.aiAudioSummary}”
                 </p>
+                {(narration.isPlaying || narration.progress > 0) && (
+                  <div className="mt-2.5 space-y-1">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-card">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all duration-200"
+                        style={{ width: `${narration.progress}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+                      <span>
+                        {formatAudioClock(narration.elapsedSeconds)} /{' '}
+                        {formatAudioClock(narration.estimatedDurationSeconds)}
+                      </span>
+                      <span>
+                        {narration.mode === 'speech'
+                          ? 'Giọng đọc tiếng Việt (Web Speech)'
+                          : 'Chế độ đọc thuyết minh tự động'}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Editorial Story Body with Drop-Cap & Pull-Quote */}
@@ -519,6 +650,46 @@ export function DestinationArticleModal({
                   </p>
                 </div>
               </div>
+
+              {/* Related Destinations Navigation */}
+              {onSelectDestination && relatedDestinations.length > 0 && (
+                <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                      ĐỌC TIẾP CÙNG HÀNH TRÌNH
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Gợi ý theo vùng miền &amp; phong cách
+                    </span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {relatedDestinations.map((rel) => (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        onClick={() => onSelectDestination(rel)}
+                        className="group flex flex-col justify-between rounded-xl border border-border bg-surface-soft p-3 text-left transition-all hover:border-primary hover:bg-accent/50"
+                      >
+                        <div>
+                          <span className="font-mono text-[10px] font-bold uppercase text-primary">
+                            {rel.region} • {rel.busPriceFormatted}
+                          </span>
+                          <p className="mt-1 line-clamp-1 text-sm font-bold text-foreground group-hover:text-primary">
+                            {rel.displayLocation}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                            {rel.title}
+                          </p>
+                        </div>
+                        <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-primary">
+                          <span>Đọc chuyên đề</span>
+                          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

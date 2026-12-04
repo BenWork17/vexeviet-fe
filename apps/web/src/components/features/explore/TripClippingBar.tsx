@@ -1,15 +1,20 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Bookmark,
   Bus,
   Calendar,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Compass,
+  Copy,
+  MapPin,
+  Orbit,
+  Share2,
   Sparkles,
   Ticket,
   Trash2,
@@ -23,6 +28,25 @@ import {
   type AiGeneratedTripPlan,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
+import {
+  buildExploreSearchUrl,
+  buildExploreTravelUrl,
+  buildTripShareUrl,
+  copyTextToClipboard,
+  formatTripPlanForClipboard,
+  shareOrCopyUrl,
+} from './hooks/useExploreStorage';
+
+const POPULAR_DEPARTURE_ORIGINS = [
+  'Hà Nội',
+  'TP. Hồ Chí Minh',
+  'Đà Nẵng',
+  'Huế',
+  'Hải Phòng',
+  'Cần Thơ',
+  'Nha Trang',
+  'Đà Lạt',
+] as const;
 
 export interface TripClippingBarProps {
   selectedDestinationIds: string[];
@@ -31,6 +55,8 @@ export interface TripClippingBarProps {
   onToggleSelectDestination?: (destinationId: string) => void;
   onClearAll?: () => void;
   onReadArticle?: (destination: ExploreDestination) => void;
+  onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onCopySuccess?: (message: string) => void;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   customTripPlan?: AiGeneratedTripPlan;
@@ -45,11 +71,16 @@ export function TripClippingBar({
   onToggleSelectDestination,
   onClearAll,
   onReadArticle,
+  onOpen3DCamera,
+  onCopySuccess,
   isOpen: controlledIsOpen,
   onOpenChange,
   customTripPlan,
 }: TripClippingBarProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
+  const [customOrigin, setCustomOrigin] = useState<string>('');
+  const [copiedItinerary, setCopiedItinerary] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const isDrawerOpen =
     controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
@@ -59,6 +90,24 @@ export function TripClippingBar({
     onOpenChange?.(next);
   };
 
+  useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setInternalIsOpen(false);
+        onOpenChange?.(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDrawerOpen, onOpenChange]);
+
   const plan = useMemo(() => {
     if (customTripPlan) return customTripPlan;
     return generateAiTripPlanFromSelection(
@@ -67,11 +116,48 @@ export function TripClippingBar({
     );
   }, [customTripPlan, selectedDestinationIds, selectedHighlightIds]);
 
+  const effectiveOrigin = customOrigin.trim() || plan.primaryOrigin;
+  const effectiveDestination = plan.primaryDestination;
+  const effectiveSearchUrl = buildExploreSearchUrl(effectiveDestination, effectiveOrigin);
+  const effectiveTravelUrl = buildExploreTravelUrl(effectiveDestination, effectiveOrigin);
+
   const handleRemove = (id: string) => {
     if (onRemoveDestination) {
       onRemoveDestination(id);
     } else {
       onToggleSelectDestination?.(id);
+    }
+  };
+
+  const handleCopyItinerary = async () => {
+    const text = formatTripPlanForClipboard(plan, customOrigin);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedItinerary(true);
+      onCopySuccess?.('Đã sao chép toàn bộ lịch trình & dự toán vào clipboard.');
+      window.setTimeout(() => setCopiedItinerary(false), 2000);
+    }
+  };
+
+  const handleShareTripLink = async () => {
+    const targetDestIds =
+      selectedDestinationIds.length > 0
+        ? selectedDestinationIds
+        : plan.selectedDestinations.map((d) => d.id);
+    const url = buildTripShareUrl(targetDestIds, selectedHighlightIds);
+    const result = await shareOrCopyUrl({
+      title: plan.editorialTitle,
+      text: plan.editorialOverview,
+      url,
+    });
+    if (result !== 'failed') {
+      setCopiedShareLink(true);
+      onCopySuccess?.(
+        result === 'shared'
+          ? 'Đã mở chia sẻ hành trình của bạn.'
+          : 'Đã sao chép đường link Sổ tay hành trình!',
+      );
+      window.setTimeout(() => setCopiedShareLink(false), 2000);
     }
   };
 
@@ -117,7 +203,43 @@ export function TripClippingBar({
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyItinerary}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+                >
+                  {copiedItinerary ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
+                      <span>Đã chép lịch trình</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <span>Sao chép lịch trình</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShareTripLink}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+                >
+                  {copiedShareLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
+                      <span>Đã chép link</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <span>Chia sẻ link</span>
+                    </>
+                  )}
+                </button>
+
                 {hasSelection && onClearAll && (
                   <button
                     type="button"
@@ -178,13 +300,40 @@ export function TripClippingBar({
                     </p>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                    <span className="font-mono text-xs font-bold text-muted-foreground">
-                      Trục di chuyển:
-                    </span>
-                    <span className="rounded-lg bg-accent px-2.5 py-1 font-mono text-xs font-extrabold text-accent-foreground">
-                      {plan.routeSummaryLabel}
-                    </span>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-muted-foreground">
+                        Trục di chuyển:
+                      </span>
+                      <span className="rounded-lg bg-accent px-2.5 py-1 font-mono text-xs font-extrabold text-accent-foreground">
+                        {customOrigin
+                          ? [
+                              customOrigin,
+                              ...plan.selectedDestinations.map((d) => d.province),
+                            ]
+                              .filter((prov, idx, arr) => prov !== arr[idx - 1])
+                              .join(' → ')
+                          : plan.routeSummaryLabel}
+                      </span>
+                    </div>
+
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                      <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <span>Xuất phát:</span>
+                      <select
+                        value={customOrigin}
+                        onChange={(e) => setCustomOrigin(e.target.value)}
+                        aria-label="Chọn điểm xuất phát cho hành trình"
+                        className="rounded-lg border border-input bg-field px-2 py-1 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="">Tự động ({plan.primaryOrigin})</option>
+                        {POPULAR_DEPARTURE_ORIGINS.map((city) => (
+                          <option key={city} value={city}>
+                            {city}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
                 </div>
 
@@ -261,7 +410,14 @@ export function TripClippingBar({
 
               {/* Day-by-Day AI Synthesized Itinerary */}
               <div className="space-y-4">
-                {plan.days.map((day) => (
+                {plan.days.map((day) => {
+                  const dayDest = plan.selectedDestinations.find((d) => d.id === day.destinationId);
+                  const dayLegOrigin =
+                    day.dayNumber === 1 && customOrigin.trim()
+                      ? customOrigin.trim()
+                      : day.suggestedOrigin;
+                  const daySearchUrl = buildExploreSearchUrl(day.province, dayLegOrigin);
+                  return (
                   <div
                     key={day.dayNumber}
                     className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
@@ -278,14 +434,27 @@ export function TripClippingBar({
                         </h3>
                         <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
                           <Bus className="mr-1 inline h-3 w-3 text-primary" aria-hidden="true" />
-                          {day.busRouteLabel} ({day.busDurationHours}h •{' '}
+                          {dayLegOrigin} → {day.province} ({day.busDurationHours}h •{' '}
                           {formatVndCurrency(day.busPriceVnd)})
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {dayDest && onOpen3DCamera && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              onOpen3DCamera(dayDest);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground transition-colors hover:border-primary hover:text-primary"
+                          >
+                            <Orbit className="h-3 w-3 text-primary" aria-hidden="true" />
+                            <span>Cam 360°</span>
+                          </button>
+                        )}
                         <Link
-                          href={day.searchUrl}
+                          href={daySearchUrl}
                           className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground"
                         >
                           <Ticket className="h-3 w-3" aria-hidden="true" />
@@ -340,7 +509,8 @@ export function TripClippingBar({
                       <strong>Ghi chú AI Ngày {day.dayNumber}:</strong> {day.aiTip}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -361,7 +531,7 @@ export function TripClippingBar({
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <Link
-                  href={plan.travelUrl}
+                  href={effectiveTravelUrl}
                   className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-4 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
                 >
                   <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -369,12 +539,12 @@ export function TripClippingBar({
                 </Link>
 
                 <Link
-                  href={plan.searchUrl}
+                  href={effectiveSearchUrl}
                   className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
                 >
                   <Ticket className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    Tìm vé xe ({plan.primaryOrigin} → {plan.primaryDestination})
+                    Tìm vé xe ({effectiveOrigin} → {effectiveDestination})
                   </span>
                 </Link>
               </div>
@@ -419,6 +589,15 @@ export function TripClippingBar({
                     </button>
                   </span>
                 ))}
+                {plan.selectedDestinations.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="rounded-full border border-primary/35 bg-accent px-2.5 py-1 font-mono text-[11px] font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground"
+                  >
+                    +{plan.selectedDestinations.length - 4} điểm nữa
+                  </button>
+                )}
               </div>
             </div>
 
@@ -444,7 +623,7 @@ export function TripClippingBar({
               </button>
 
               <Link
-                href={plan.travelUrl}
+                href={effectiveTravelUrl}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3.5 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
               >
                 <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -452,7 +631,7 @@ export function TripClippingBar({
               </Link>
 
               <Link
-                href={plan.searchUrl}
+                href={effectiveSearchUrl}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
               >
                 <Ticket className="h-3.5 w-3.5" aria-hidden="true" />

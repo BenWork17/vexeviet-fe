@@ -15,6 +15,7 @@ export function SleeperLayout42({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: LayoutProps) {
   const floors = busTemplate.floors || 2;
@@ -59,12 +60,14 @@ export function SleeperLayout42({
 
                   const seat = getSeatAtPosition(floorNumber, row, col);
                   const isSelected = seat ? selectedSeats.includes(seat.id) : false;
+                  const isRecommended = seat ? recommendedSeatIds.includes(seat.id) : false;
 
                   return (
                     <div key={`${floorNumber}-${row}-${col}`}>
                       <SeatButton
                         seat={seat}
                         isSelected={isSelected}
+                        isRecommended={isRecommended}
                         onSelect={onSeatSelect}
                         variant="sleeper"
                         size="md"

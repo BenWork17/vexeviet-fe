@@ -101,6 +101,26 @@ export function RegisterForm({
         )}
       </motion.div>
 
+      <motion.div variants={fieldItemVariants}>
+        <label htmlFor="register-phone" className={labelClass}>
+          Số điện thoại{' '}
+          <span className="font-normal text-muted-foreground">(tùy chọn, nhận vé &amp; tra cứu nhanh)</span>
+        </label>
+        <input
+          {...form.register('phone')}
+          id="register-phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          aria-invalid={Boolean(form.formState.errors.phone)}
+          className={fieldClass(Boolean(form.formState.errors.phone))}
+          placeholder="0901234567"
+        />
+        {form.formState.errors.phone && (
+          <p className={fieldErrorClass}>{form.formState.errors.phone.message}</p>
+        )}
+      </motion.div>
+
       <motion.div variants={fieldItemVariants} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="register-password" className={labelClass}>

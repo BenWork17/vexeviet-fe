@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import {
   ArrowLeft,
+  ChevronRight,
+  ExternalLink,
   Star,
   MapPin,
   ShieldCheck,
@@ -23,34 +25,84 @@ import { cn } from '@/lib/utils'
 import { BusTypePreview } from '../booking/BusTypePreview'
 import { OperatorReviewsSection } from '../reviews'
 import { OperatorGallery } from './OperatorGallery'
+import { buildGoogleMapsSearchUrl } from '../search/searchUtils'
 
-export function RouteDetailHeader({ route }: { route: Route }) {
-  const depDate = new Date(route.departureTime)
-  const arrDate = new Date(route.arrivalTime)
+export type RouteDetailTabId = 'overview' | 'reviews'
+
+const BUS_TYPE_LABELS: Record<string, string> = {
+  LIMOUSINE: 'Limousine',
+  SLEEPER: 'Giường nằm',
+  SLEEPER_BUS: 'Giường nằm',
+  VIP: 'VIP',
+  STANDARD: 'Tiêu chuẩn',
+}
+
+function formatSafeRouteDateTime(value?: string): string {
+  if (!value) return 'Đang cập nhật'
+  const date = new Date(value)
+  if (!Number.isNaN(date.getTime())) {
+    return format(date, 'HH:mm - EEEE, dd MMM yyyy', { locale: vi })
+  }
+  return value
+}
+
+export function RouteDetailHeader({
+  route,
+  backHref = '/search',
+  searchSummaryLabel,
+  onViewReviews,
+}: {
+  route: Route
+  backHref?: string
+  searchSummaryLabel?: string | null
+  onViewReviews?: () => void
+}) {
+  const busLabel = BUS_TYPE_LABELS[route.busType?.toUpperCase()] ?? route.busType
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Breadcrumb preserving search query */}
+      <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <Link href="/" className="transition-colors hover:text-primary">
+          Trang chủ
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Link href={backHref} className="transition-colors hover:text-primary">
+          {searchSummaryLabel ? `Tìm kiếm (${searchSummaryLabel})` : 'Tìm chuyến xe'}
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate text-foreground" aria-current="page">
+          {route.departureLocation} → {route.arrivalLocation}
+        </span>
+      </nav>
+
       {/* Navigation & Back Button */}
       <Link
-        href="/search"
+        href={backHref}
         className="group mb-2 flex w-fit items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:transition-none"
       >
         <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card shadow-hn-sm transition-colors duration-150 group-hover:bg-muted motion-reduce:transition-none">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </span>
-        Quay lại tìm kiếm
+        {searchSummaryLabel ? `Quay lại kết quả ${searchSummaryLabel}` : 'Quay lại tìm kiếm'}
       </Link>
 
       {/* Journey Card */}
       <section className="overflow-hidden rounded-lg border border-border bg-card shadow-hn">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-5">
-          <div className="inline-flex items-center gap-2 rounded-sm bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-foreground">
-            <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-            {route.busType}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-sm bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-foreground">
+              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+              {busLabel}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-500/25 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Hủy miễn phí trước 24h
+            </span>
           </div>
           <div className="text-right">
             <p className="text-xs font-medium text-muted-foreground">Biển số xe</p>
-            <p className="font-mono text-sm font-semibold text-foreground">{route.licensePlate || 'N/A'}</p>
+            <p className="font-mono text-sm font-semibold text-foreground">{route.licensePlate || 'Đang cập nhật'}</p>
           </div>
         </div>
 
@@ -63,7 +115,7 @@ export function RouteDetailHeader({ route }: { route: Route }) {
                 {route.departureLocation}
               </h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                {format(depDate, 'HH:mm - EEEE, dd MMM yyyy', { locale: vi })}
+                {formatSafeRouteDateTime(route.departureTime)}
               </p>
             </div>
 
@@ -80,7 +132,7 @@ export function RouteDetailHeader({ route }: { route: Route }) {
                 {route.arrivalLocation}
               </h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                {format(arrDate, 'HH:mm - EEEE, dd MMM yyyy', { locale: vi })}
+                {formatSafeRouteDateTime(route.arrivalTime)}
               </p>
             </div>
           </div>
@@ -89,6 +141,7 @@ export function RouteDetailHeader({ route }: { route: Route }) {
           <div className="flex items-center gap-4 border-t border-border pt-6">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-border bg-muted p-2">
               {route.operator.logoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={route.operator.logoUrl}
                   alt={route.operator.name}
@@ -114,14 +167,15 @@ export function RouteDetailHeader({ route }: { route: Route }) {
                     Chưa có đánh giá
                   </span>
                 )}
-                <a
-                  href="#operator-reviews"
-                  className="text-xs font-medium text-primary hover:underline"
+                <button
+                  type="button"
+                  onClick={onViewReviews}
+                  className="text-xs font-semibold text-primary hover:underline"
                 >
                   {route.operator.totalReviews > 0
-                    ? `${route.operator.totalReviews} đánh giá`
+                    ? `Xem ${route.operator.totalReviews} đánh giá`
                     : 'Xem đánh giá nhà xe'}
-                </a>
+                </button>
               </div>
             </div>
           </div>
@@ -131,8 +185,8 @@ export function RouteDetailHeader({ route }: { route: Route }) {
   )
 }
 
-export function RouteJourneyTimeline({ route }: { route: Route }) {
-  return null // Removed - merged into header
+export function RouteJourneyTimeline({ route: _route }: { route: Route }) {
+  return null
 }
 
 const AmenityIcon = ({ name }: { name: string }) => {
@@ -140,8 +194,9 @@ const AmenityIcon = ({ name }: { name: string }) => {
   if (lowerName.includes('wifi')) return <Wifi className="h-5 w-5" aria-hidden="true" />
   if (lowerName.includes('charging') || lowerName.includes('usb'))
     return <BatteryCharging className="h-5 w-5" aria-hidden="true" />
-  if (lowerName.includes('ac') || lowerName.includes('air')) return <Wind className="h-5 w-5" aria-hidden="true" />
-  if (lowerName.includes('water') || lowerName.includes('coffee'))
+  if (lowerName.includes('ac') || lowerName.includes('air') || lowerName.includes('điều hòa'))
+    return <Wind className="h-5 w-5" aria-hidden="true" />
+  if (lowerName.includes('water') || lowerName.includes('coffee') || lowerName.includes('nước'))
     return <Coffee className="h-5 w-5" aria-hidden="true" />
   return <ShieldCheck className="h-5 w-5" aria-hidden="true" />
 }
@@ -199,11 +254,26 @@ function QuickStat({
   )
 }
 
-export function RouteDetailTabs({ route }: { route: Route }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'reviews'>('overview')
+export function RouteDetailTabs({
+  route,
+  totalSeats,
+  activeTab: controlledTab,
+  onTabChange,
+}: {
+  route: Route
+  totalSeats?: number
+  activeTab?: RouteDetailTabId
+  onTabChange?: (tab: RouteDetailTabId) => void
+}) {
+  const [internalTab, setInternalTab] = useState<RouteDetailTabId>('overview')
+  const activeTab = controlledTab ?? internalTab
+  const setActiveTab = (tab: RouteDetailTabId) => {
+    setInternalTab(tab)
+    onTabChange?.(tab)
+  }
 
   return (
-    <div className="space-y-6">
+    <div id="route-detail-tabs" className="space-y-6 scroll-mt-24">
       {/* Quick Stats Bar */}
       <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
         <QuickStat
@@ -291,170 +361,203 @@ export function RouteDetailTabs({ route }: { route: Route }) {
           {/* Bus Type Preview Section */}
           <BusTypePreview
             busType={route.busType}
-            totalSeats={route.availableSeats}
+            totalSeats={totalSeats ?? route.availableSeats}
           />
 
-      {/* Operator photos (interior / exterior) */}
-      <SectionCard
-        title="Hình ảnh xe của nhà xe"
-        icon={<Package className="h-5 w-5" />}
-      >
-        <OperatorGallery
-          operatorName={route.operator.name}
-          interiorImages={route.operator.interiorImages}
-          exteriorImages={route.operator.exteriorImages}
-        />
-      </SectionCard>
+          {/* Operator photos (interior / exterior) */}
+          <SectionCard
+            title="Hình ảnh xe của nhà xe"
+            icon={<Package className="h-5 w-5" />}
+          >
+            <OperatorGallery
+              operatorName={route.operator.name}
+              interiorImages={route.operator.interiorImages}
+              exteriorImages={route.operator.exteriorImages}
+            />
+          </SectionCard>
 
-      {/* Amenities Section */}
-      <SectionCard
-        title="Tiện nghi trên xe"
-        icon={<ShieldCheck className="h-5 w-5" />}
-      >
-        {route.amenities.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-            {route.amenities.map((amenity) => (
-              <div
-                key={amenity.id}
-                className="flex items-center gap-3 rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
-              >
-                <div className="rounded-sm bg-card p-2 text-primary shadow-hn-sm">
-                  <AmenityIcon name={amenity.name} />
-                </div>
-                <span className="text-sm font-semibold text-foreground">{amenity.name}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="py-8 text-center text-sm text-muted-foreground">Chưa có thông tin tiện nghi</p>
-        )}
-      </SectionCard>
-
-      {/* Pickup & Dropoff Points */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <SectionCard
-          title="Điểm đón khách"
-          icon={<MapPin className="h-5 w-5" />}
-        >
-          <div className="space-y-3">
-            {route.pickupPoints.length > 0 ? (
-              route.pickupPoints.map((point, idx) => (
-                <div
-                  key={point.id}
-                  className="flex gap-4 rounded-md border border-border bg-background p-4 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
-                >
-                  <div className="shrink-0">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary font-mono text-sm font-semibold text-primary-foreground">
-                      {point.time}
+          {/* Amenities Section */}
+          <SectionCard
+            title="Tiện nghi trên xe"
+            icon={<ShieldCheck className="h-5 w-5" />}
+          >
+            {route.amenities.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                {route.amenities.map((amenity) => (
+                  <div
+                    key={amenity.id}
+                    className="flex items-center gap-3 rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                  >
+                    <div className="rounded-sm bg-card p-2 text-primary shadow-hn-sm">
+                      <AmenityIcon name={amenity.name} />
                     </div>
+                    <span className="text-sm font-semibold text-foreground">{amenity.name}</span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 font-semibold text-foreground">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-sm bg-accent text-xs font-semibold text-accent-foreground">
-                        {idx + 1}
-                      </span>
-                      {point.location}
-                    </p>
-                    <p className="mt-1 ml-8 text-sm text-muted-foreground">{point.address}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="py-8 text-center text-sm text-muted-foreground">Chưa có điểm đón</p>
-            )}
-          </div>
-        </SectionCard>
-
-        <SectionCard
-          title="Điểm trả khách"
-          icon={<MapPin className="h-5 w-5" />}
-        >
-          <div className="space-y-3">
-            {route.dropoffPoints.length > 0 ? (
-              route.dropoffPoints.map((point, idx) => (
-                <div
-                  key={point.id}
-                  className="flex gap-4 rounded-md border border-border bg-background p-4 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
-                >
-                  <div className="shrink-0">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary font-mono text-sm font-semibold text-primary-foreground">
-                      {point.time}
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 font-semibold text-foreground">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-sm bg-accent text-xs font-semibold text-accent-foreground">
-                        {idx + 1}
-                      </span>
-                      {point.location}
-                    </p>
-                    <p className="mt-1 ml-8 text-sm text-muted-foreground">{point.address}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="py-8 text-center text-sm text-muted-foreground">Chưa có điểm trả</p>
-            )}
-          </div>
-        </SectionCard>
-      </div>
-
-      {/* Policies Section */}
-      <SectionCard
-        title="Chính sách & Điều khoản"
-        icon={<Package className="h-5 w-5" />}
-      >
-        <div className="space-y-4">
-          {route.policies.length > 0 ? (
-            route.policies.map((policy, idx) => (
-              <div
-                key={idx}
-                className="rounded-md border border-border bg-background p-5 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
-              >
-                <h4 className="mb-2 font-semibold text-foreground">{policy.title}</h4>
-                <p className="text-sm leading-relaxed text-muted-foreground">{policy.description}</p>
+                ))}
               </div>
-            ))
-          ) : (
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">Chưa có thông tin tiện nghi</p>
+            )}
+          </SectionCard>
+
+          {/* Pickup & Dropoff Points with Google Maps links */}
+          <div className="grid gap-6 md:grid-cols-2">
+            <SectionCard
+              title="Điểm đón khách"
+              icon={<MapPin className="h-5 w-5" />}
+            >
+              <div className="space-y-3">
+                {route.pickupPoints.length > 0 ? (
+                  route.pickupPoints.map((point, idx) => (
+                    <div
+                      key={point.id}
+                      className="flex gap-4 rounded-md border border-border bg-background p-4 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                    >
+                      <div className="shrink-0">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary font-mono text-sm font-semibold text-primary-foreground">
+                          {point.time || '—'}
+                        </div>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 font-semibold text-foreground">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-accent text-xs font-semibold text-accent-foreground">
+                            {idx + 1}
+                          </span>
+                          <span className="truncate">{point.location}</span>
+                        </p>
+                        {point.address && (
+                          <p className="mt-1 ml-8 text-sm text-muted-foreground">{point.address}</p>
+                        )}
+                        <a
+                          href={buildGoogleMapsSearchUrl(
+                            point.location,
+                            point.address,
+                            route.departureLocation
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 ml-8 inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary-deep hover:underline"
+                        >
+                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Mở Google Maps</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-8 text-center text-sm text-muted-foreground">Chưa có điểm đón</p>
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title="Điểm trả khách"
+              icon={<MapPin className="h-5 w-5" />}
+            >
+              <div className="space-y-3">
+                {route.dropoffPoints.length > 0 ? (
+                  route.dropoffPoints.map((point, idx) => (
+                    <div
+                      key={point.id}
+                      className="flex gap-4 rounded-md border border-border bg-background p-4 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                    >
+                      <div className="shrink-0">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary font-mono text-sm font-semibold text-primary-foreground">
+                          {point.time || '—'}
+                        </div>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 font-semibold text-foreground">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-accent text-xs font-semibold text-accent-foreground">
+                            {idx + 1}
+                          </span>
+                          <span className="truncate">{point.location}</span>
+                        </p>
+                        {point.address && (
+                          <p className="mt-1 ml-8 text-sm text-muted-foreground">{point.address}</p>
+                        )}
+                        <a
+                          href={buildGoogleMapsSearchUrl(
+                            point.location,
+                            point.address,
+                            route.arrivalLocation
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 ml-8 inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary-deep hover:underline"
+                        >
+                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Mở Google Maps</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-8 text-center text-sm text-muted-foreground">Chưa có điểm trả</p>
+                )}
+              </div>
+            </SectionCard>
+          </div>
+
+          {/* Policies Section */}
+          <SectionCard
+            title="Chính sách & Điều khoản"
+            icon={<Package className="h-5 w-5" />}
+          >
             <div className="space-y-4">
-              <div className="rounded-md border border-border bg-background p-5">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-                    <Package className="h-5 w-5" aria-hidden="true" />
+              {route.policies.length > 0 ? (
+                route.policies.map((policy, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-md border border-border bg-background p-5 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                  >
+                    <h4 className="mb-2 font-semibold text-foreground">{policy.title}</h4>
+                    <p className="text-sm leading-relaxed text-muted-foreground">{policy.description}</p>
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-foreground">Hành lý</h4>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      Mỗi hành khách được miễn phí <strong className="font-semibold text-foreground">20kg hành lý</strong>. Hành lý vượt
-                      quá giới hạn sẽ được tính phí bổ sung theo quy định.
-                    </p>
+                ))
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-md border border-border bg-background p-5">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                        <Package className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h4 className="font-semibold text-foreground">Hành lý</h4>
+                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                          Mỗi hành khách được miễn phí <strong className="font-semibold text-foreground">20kg hành lý</strong>. Hành lý vượt
+                          quá giới hạn sẽ được tính phí bổ sung theo quy định nhà xe.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-5">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                        <XCircle className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h4 className="font-semibold text-foreground">Chính sách hoàn/hủy vé</h4>
+                        <ul className="mt-2 space-y-1 text-sm leading-relaxed text-muted-foreground">
+                          <li>
+                            • Trước <strong className="font-semibold text-foreground">24 giờ</strong> khởi hành: <strong className="font-semibold text-emerald-700 dark:text-emerald-300">Hoàn 100% giá vé</strong> (miễn phí hủy)
+                          </li>
+                          <li>
+                            • Từ <strong className="font-semibold text-foreground">12 – 24 giờ</strong> trước giờ chạy: <strong className="font-semibold text-amber-700 dark:text-amber-300">Hoàn 50% giá vé</strong>
+                          </li>
+                          <li>
+                            • Dưới <strong className="font-semibold text-foreground">12 giờ</strong> trước giờ chạy: <strong className="font-semibold text-foreground">Hoàn 0%</strong> (không hỗ trợ hoàn tiền)
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="rounded-md border border-border bg-background p-5">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-                    <XCircle className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-foreground">Chính sách hủy vé</h4>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      <strong className="font-semibold text-foreground">Miễn phí hủy vé</strong> trước 24 giờ khởi hành. Hủy trong vòng 24
-                      giờ sẽ bị phạt <strong className="font-semibold text-foreground">20% giá vé</strong>.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
-          )}
-        </div>
-      </SectionCard>
-
-      {/* Operator Reviews Section */}
-      <OperatorReviewsSection
-        operatorId={route.operator.id}
-        operatorName={route.operator.name}
-      />
+          </SectionCard>
         </>
       )}
     </div>

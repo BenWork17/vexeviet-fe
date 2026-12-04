@@ -1,8 +1,8 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Camera, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { OperatorImages, OperatorImageType } from '@vexeviet/types';
 import { useAdminSession } from '@/components/session';
 import {
@@ -13,8 +13,13 @@ import {
   LoadingRows,
   PageHeader,
 } from '@/components/ui';
+import { ChartCard, SEMANTIC_COLORS, SegmentedProgressBar } from '@/components/charts';
 import {
-  ACCEPTED_IMAGE_TYPES,
+  MAX_IMAGES_PER_TYPE,
+  OperatorAvatarCard,
+  OperatorGalleryCard,
+} from '@/components/analytics/operator-media-cards';
+import {
   ApiError,
   request,
   resolveMediaUrl,
@@ -23,9 +28,6 @@ import {
   validateImageFile,
 } from '@/lib/api';
 import type { AdminOperator, ListResponse } from '@/lib/types';
-
-const MAX_IMAGES_PER_TYPE = 10;
-const ACCEPT_ATTR = ACCEPTED_IMAGE_TYPES.join(',');
 
 type Envelope<T> = { success: true; data: T };
 
@@ -42,6 +44,12 @@ function OperatorImagesContent() {
 
   const isAdmin = session?.role === 'ADMIN';
   const [selectedOperatorId, setSelectedOperatorId] = useState(initialOperatorId);
+
+  useEffect(() => {
+    if (initialOperatorId) {
+      setSelectedOperatorId(initialOperatorId);
+    }
+  }, [initialOperatorId]);
 
   const operatorsQuery = useApi<ListResponse<AdminOperator>>(
     ready && isAdmin ? '/routes/admin/operators' : null,
@@ -141,8 +149,7 @@ function OperatorImagesContent() {
       setImages(res.data);
       setFeedback({
         type: 'success',
-        message:
-          type === 'interior' ? 'Đã thêm ảnh nội thất xe.' : 'Đã thêm ảnh chụp xe.',
+        message: type === 'interior' ? 'Đã thêm ảnh nội thất xe.' : 'Đã thêm ảnh chụp xe.',
       });
     } catch (err) {
       setFeedback({ type: 'error', message: errorText(err) });
@@ -155,13 +162,10 @@ function OperatorImagesContent() {
     setFeedback(null);
     setBusyKey(`del-${type}-${url}`);
     try {
-      const res = await request<Envelope<OperatorImages>>(
-        `/users/operator/images/${type}`,
-        {
-          method: 'DELETE',
-          query: { url, ...(opQuery ?? {}) },
-        }
-      );
+      const res = await request<Envelope<OperatorImages>>(`/users/operator/images/${type}`, {
+        method: 'DELETE',
+        query: { url, ...(opQuery ?? {}) },
+      });
       setImages(res.data);
       setFeedback({ type: 'success', message: 'Đã xoá ảnh.' });
     } catch (err) {
@@ -174,21 +178,35 @@ function OperatorImagesContent() {
   const avatarUrl = resolveMediaUrl(images?.operatorAvatarUrl);
   const interiorImages = images?.interiorImages ?? [];
   const exteriorImages = images?.exteriorImages ?? [];
+  const totalSlots = 1 + MAX_IMAGES_PER_TYPE * 2;
+  const filledSlots = (avatarUrl ? 1 : 0) + interiorImages.length + exteriorImages.length;
+  const completionPct = Math.round((filledSlots / totalSlots) * 100);
 
   return (
     <>
       <PageHeader
         title="Hình ảnh nhà xe"
         description="Quản lý ảnh đại diện nhà xe, ảnh nội thất xe và ảnh chụp xe hiển thị cho khách hàng."
+        action={
+          <Button
+            tone="secondary"
+            size="sm"
+            onClick={() => {
+              imagesQuery.reload();
+              if (isAdmin) operatorsQuery.reload();
+            }}
+            isLoading={imagesQuery.loading}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Làm mới
+          </Button>
+        }
       />
 
       {isAdmin ? (
-        <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 p-4">
+        <Card className="mt-5 mb-5 flex flex-wrap items-center justify-between gap-4 p-4">
           <div className="min-w-[240px] flex-1">
-            <label
-              htmlFor="operator-picker"
-              className="mb-1.5 block text-small font-semibold text-ink"
-            >
+            <label htmlFor="operator-picker" className="mb-1.5 block text-small font-semibold text-ink">
               Chọn nhà xe cần quản lý
             </label>
             <select
@@ -199,7 +217,7 @@ function OperatorImagesContent() {
                 setFeedback(null);
               }}
               disabled={operatorsQuery.loading}
-              className="h-9 w-full max-w-md rounded-control border border-control bg-sheet px-3 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              className="h-9 w-full max-w-md rounded-control border border-control bg-sheet px-3 text-[13px] text-ink transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
             >
               {operators.length === 0 ? (
                 <option value="">
@@ -220,7 +238,7 @@ function OperatorImagesContent() {
       {feedback ? (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`mb-6 rounded-control border px-4 py-3 text-[13px] font-medium ${
+          className={`mt-5 mb-5 rounded-control border px-4 py-3 text-[13px] font-medium ${
             feedback.type === 'error'
               ? 'border-red-200 bg-red-50 text-red-800'
               : 'border-emerald-200 bg-emerald-50 text-emerald-800'
@@ -246,15 +264,30 @@ function OperatorImagesContent() {
           description="Chọn một nhà xe ở phía trên để xem và cập nhật hình ảnh."
         />
       ) : (
-        <div className="space-y-6">
-          <AvatarCard
+        <div className="mt-5 space-y-6">
+          <ChartCard
+            title="Mức độ hoàn thiện hồ sơ hình ảnh"
+            subtitle={`Đã tải lên ${filledSlots}/${totalSlots} vị trí ảnh (${completionPct}% dung lượng thư viện).`}
+          >
+            <SegmentedProgressBar
+              items={[
+                { id: 'avatar', label: 'Ảnh đại diện', value: avatarUrl ? 1 : 0, color: SEMANTIC_COLORS.accent },
+                { id: 'interior', label: 'Ảnh nội thất', value: interiorImages.length, color: SEMANTIC_COLORS.info },
+                { id: 'exterior', label: 'Ảnh ngoại thất', value: exteriorImages.length, color: SEMANTIC_COLORS.positive },
+                { id: 'remaining', label: 'Vị trí còn trống', value: Math.max(0, totalSlots - filledSlots), color: '#d6d3d1' },
+              ]}
+              unit="ảnh"
+            />
+          </ChartCard>
+
+          <OperatorAvatarCard
             avatarUrl={avatarUrl}
             busy={busyKey === 'avatar' || busyKey === 'avatar-delete'}
             onUpload={handleAvatarUpload}
             onDelete={handleAvatarDelete}
           />
 
-          <GalleryCard
+          <OperatorGalleryCard
             title="Ảnh nội thất xe"
             description="Hiển thị không gian ghế/giường nằm, tiện nghi bên trong xe (tối đa 10 ảnh)."
             images={interiorImages}
@@ -264,7 +297,7 @@ function OperatorImagesContent() {
             onDelete={(url) => handleDeleteGalleryImage('interior', url)}
           />
 
-          <GalleryCard
+          <OperatorGalleryCard
             title="Ảnh chụp xe (Ngoại thất)"
             description="Hình ảnh tổng quan bên ngoài xe khách, biển hiệu nhà xe (tối đa 10 ảnh)."
             images={exteriorImages}
@@ -276,183 +309,6 @@ function OperatorImagesContent() {
         </div>
       )}
     </>
-  );
-}
-
-function AvatarCard({
-  avatarUrl,
-  busy,
-  onUpload,
-  onDelete,
-}: {
-  avatarUrl?: string;
-  busy: boolean;
-  onUpload: (file: File | undefined) => void;
-  onDelete: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <Card className="p-6">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-rule bg-raised">
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarUrl}
-                alt="Ảnh đại diện nhà xe"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <Camera className="h-6 w-6 text-muted" aria-hidden="true" />
-            )}
-            {busy ? (
-              <span className="absolute inset-0 flex items-center justify-center bg-white/70">
-                <Loader2 className="h-5 w-5 animate-spin text-ink" />
-              </span>
-            ) : null}
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-ink">Ảnh đại diện nhà xe</h2>
-            <p className="mt-0.5 text-small text-muted">
-              Định dạng JPG, PNG hoặc WebP. Tối đa 5MB.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT_ATTR}
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              onUpload(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-          <Button
-            tone="primary"
-            isLoading={busy}
-            onClick={() => inputRef.current?.click()}
-          >
-            <Camera className="h-4 w-4" aria-hidden="true" />
-            {avatarUrl ? 'Thay đổi ảnh' : 'Tải ảnh lên'}
-          </Button>
-          {avatarUrl ? (
-            <Button tone="secondary" disabled={busy} onClick={onDelete}>
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Xoá ảnh
-            </Button>
-          ) : null}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function GalleryCard({
-  title,
-  description,
-  images,
-  type,
-  busyKey,
-  onAdd,
-  onDelete,
-}: {
-  title: string;
-  description: string;
-  images: string[];
-  type: OperatorImageType;
-  busyKey: string | null;
-  onAdd: (file: File | undefined) => void;
-  onDelete: (url: string) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const isAdding = busyKey === `add-${type}`;
-  const isFull = images.length >= MAX_IMAGES_PER_TYPE;
-
-  return (
-    <Card className="p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-base font-semibold text-ink">
-            {title}{' '}
-            <span className="text-small font-normal text-muted">
-              ({images.length}/{MAX_IMAGES_PER_TYPE})
-            </span>
-          </h2>
-          <p className="mt-0.5 text-small text-muted">{description}</p>
-        </div>
-
-        <div>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT_ATTR}
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              onAdd(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-          <Button
-            tone="primary"
-            isLoading={isAdding}
-            disabled={isFull || busyKey !== null}
-            onClick={() => inputRef.current?.click()}
-            title={isFull ? 'Đã đạt giới hạn 10 ảnh' : undefined}
-          >
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-            Thêm ảnh
-          </Button>
-        </div>
-      </div>
-
-      {images.length === 0 ? (
-        <div className="rounded-control border border-dashed border-rule bg-raised py-10 text-center text-small text-muted">
-          Chưa có ảnh nào. Nhấn &ldquo;Thêm ảnh&rdquo; để tải lên (JPG, PNG, WebP, tối đa 5MB).
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {images.map((rawUrl, index) => {
-            const src = resolveMediaUrl(rawUrl);
-            const isDeleting = busyKey === `del-${type}-${rawUrl}`;
-            return (
-              <div
-                key={rawUrl}
-                className="group relative aspect-[4/3] overflow-hidden rounded-control border border-rule bg-raised"
-              >
-                {src ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={src}
-                    alt={`${title} ${index + 1}`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : null}
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  onClick={() => onDelete(rawUrl)}
-                  aria-label={`Xoá ảnh ${index + 1}`}
-                  className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition-opacity hover:bg-red-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
-                >
-                  {isDeleting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </Card>
   );
 }
 

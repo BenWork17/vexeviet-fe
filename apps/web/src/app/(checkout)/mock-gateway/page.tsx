@@ -94,6 +94,7 @@ function MockGatewayContent() {
         {/* Action Buttons */}
         <div className="space-y-3">
           <button
+            type="button"
             onClick={handleSuccess}
             className="w-full rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
           >
@@ -101,6 +102,7 @@ function MockGatewayContent() {
           </button>
 
           <button
+            type="button"
             onClick={handleFailure}
             className="w-full rounded-md bg-destructive px-6 py-3 font-semibold text-destructive-foreground transition-colors duration-150 hover:bg-error-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
           >
@@ -108,6 +110,7 @@ function MockGatewayContent() {
           </button>
 
           <button
+            type="button"
             onClick={() => router.back()}
             className="w-full rounded-md border border-input px-6 py-3 font-semibold text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
           >

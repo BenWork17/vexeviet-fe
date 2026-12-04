@@ -1,20 +1,46 @@
 import type { CityGuide, LocalTransportOption, PlaceCategory, PlaceDetails } from '../types';
 
+export interface QuickDestinationChip {
+  id: string;
+  label: string;
+  destination: string;
+  suggestedOrigin: string;
+  accent: string;
+  seasonTag: string;
+}
+
+export const QUICK_DESTINATIONS: QuickDestinationChip[] = [
+  { id: 'danang', label: 'Đà Nẵng', destination: 'Đà Nẵng', suggestedOrigin: 'Huế', accent: '#0284C7', seasonTag: 'Biển & Cầu Rồng' },
+  { id: 'hue', label: 'Huế', destination: 'Thừa Thiên Huế', suggestedOrigin: 'Đà Nẵng', accent: '#7C3AED', seasonTag: 'Di sản Cố đô' },
+  { id: 'hoian', label: 'Hội An', destination: 'Quảng Nam', suggestedOrigin: 'Đà Nẵng', accent: '#D97706', seasonTag: 'Phố cổ đèn lồng' },
+  { id: 'dalat', label: 'Đà Lạt', destination: 'Lâm Đồng', suggestedOrigin: 'Hồ Chí Minh', accent: '#059669', seasonTag: 'Săn mây & Thông reo' },
+  { id: 'nhatrang', label: 'Nha Trang', destination: 'Khánh Hòa', suggestedOrigin: 'Hồ Chí Minh', accent: '#0EA5E9', seasonTag: 'Vịnh biển xanh' },
+  { id: 'quangbinh', label: 'Quảng Bình', destination: 'Quảng Bình', suggestedOrigin: 'Huế', accent: '#0D9488', seasonTag: 'Kỳ quan hang động' },
+  { id: 'sapa', label: 'Sa Pa', destination: 'Lào Cai', suggestedOrigin: 'Hà Nội', accent: '#10B981', seasonTag: 'Ruộng bậc thang' },
+  { id: 'halong', label: 'Hạ Long', destination: 'Quảng Ninh', suggestedOrigin: 'Hà Nội', accent: '#0284C7', seasonTag: 'Vịnh di sản' },
+  { id: 'hanoi', label: 'Hà Nội', destination: 'Hà Nội', suggestedOrigin: 'Quảng Ninh', accent: '#E11D48', seasonTag: 'Phố cổ & Ẩm thực' },
+  { id: 'hcm', label: 'TP.HCM', destination: 'Hồ Chí Minh', suggestedOrigin: 'Lâm Đồng', accent: '#F97316', seasonTag: 'Nhịp sống sôi động' },
+];
+
 export const CITY_GUIDES: Record<string, CityGuide> = {
   'Đà Nẵng': {
     center: 'Trung tâm Đà Nẵng',
+    provinceName: 'Đà Nẵng',
+    tagline: 'Biển xanh Mỹ Khê, bán đảo Sơn Trà & nhịp cầu sông Hàn',
+    bestSeason: 'Tháng 3 – Tháng 8',
+    avgTemp: '27–31°C',
+    accentColor: '#0284C7',
     startPoint: { name: 'Khách sạn trung tâm Đà Nẵng', lat: 16.0678, lng: 108.2208 },
     places: [
-      { id: 'dragon-bridge', name: 'Cầu Rồng', category: 'landmark', description: 'Biểu tượng thành phố, đẹp nhất vào buổi tối.', cost: 0, durationHours: 1, bestTime: '19:30', lat: 16.0613, lng: 108.2270, wikiSlug: 'Dragon_Bridge,_Da_Nang,_Vietnam', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/960px-C%E1%BA%A7u_R%E1%BB%93ng.jpg' },
-      { id: 'my-khe', name: 'Biển Mỹ Khê', category: 'beach', description: 'Tắm biển, ngắm bình minh và ăn hải sản.', cost: 50000, durationHours: 2, bestTime: '05:30', lat: 16.0641, lng: 108.2475, wikiSlug: 'My_Khe_beach_2', imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=960' },
-      { id: 'son-tra', name: 'Bán đảo Sơn Trà', category: 'nature', description: 'Chùa Linh Ứng, cung đường ven biển và điểm ngắm cảnh.', cost: 80000, durationHours: 3, bestTime: '08:00', lat: 16.1188, lng: 108.2875, wikiSlug: 'Son_Tra_Da_Nang', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Ban_dao_Son_Tra.jpg/960px-Ban_dao_Son_Tra.jpg' },
-      { id: 'ngu-hanh-son', name: 'Ngũ Hành Sơn', category: 'culture', description: 'Hang động, chùa và làng đá mỹ nghệ.', cost: 80000, durationHours: 2, bestTime: '15:00', lat: 15.9955, lng: 108.2591, wikiSlug: 'Ngu_Hanh_Son_Da_Nang', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Ngu_hanh_son_toan_canh.jpg/960px-Ngu_hanh_son_toan_canh.jpg' },
-      { id: 'seafood', name: 'Nhà hàng hải sản', category: 'food', description: 'Bữa tối hải sản gần biển Mỹ Khê.', cost: 250000, durationHours: 1.5, bestTime: '18:00', lat: 16.0677, lng: 108.2459, wikiSlug: 'Seafood_restaurant_in_Da_Nang', imageUrl: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&q=80&w=960' },
-      { id: 'con-market', name: 'Chợ Cồn', category: 'food', description: 'Ăn vặt, đặc sản địa phương, mua quà.', cost: 120000, durationHours: 1.5, bestTime: '16:00', lat: 16.0718, lng: 108.2177, wikiSlug: 'Cho_Con_Da_Nang', imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
-      { id: 'ba-na-hills', name: 'Bà Nà Hills', category: 'landmark', description: 'Khu du lịch nghỉ dưỡng trên núi với Cầu Vàng nổi tiếng.', cost: 750000, durationHours: 4, bestTime: '08:00', lat: 16.0189, lng: 107.9969, wikiSlug: 'Golden_Bridge_(Ba_Na_Hills)', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Golden_Bridge_at_Ba_Na_Hills_20250718.jpg/960px-Golden_Bridge_at_Ba_Na_Hills_20250718.jpg' },
-      { id: 'linh-ung-pagoda', name: 'Chùa Linh Ứng', category: 'culture', description: 'Ngôi chùa lớn với tượng Phật Quan Âm cao nhất Việt Nam.', cost: 0, durationHours: 1.5, bestTime: '10:00', lat: 16.1006, lng: 108.2771, wikiSlug: 'Chua_Linh_Ung_Son_Tra', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Linh_Ung_Pagoda_18.jpg/960px-Linh_Ung_Pagoda_18.jpg' },
+      { id: 'dragon-bridge', name: 'Cầu Rồng', category: 'landmark', description: 'Biểu tượng thành phố, đẹp nhất vào buổi tối khi phun lửa cuối tuần.', cost: 0, durationHours: 1, bestTime: '19:30', lat: 16.0613, lng: 108.227, wikiSlug: 'Dragon_Bridge,_Da_Nang,_Vietnam', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/960px-C%E1%BA%A7u_R%E1%BB%93ng.jpg' },
+      { id: 'my-khe', name: 'Biển Mỹ Khê', category: 'beach', description: 'Tắm biển, ngắm bình minh và ăn hải sản tươi ven bờ cát trắng.', cost: 50000, durationHours: 2, bestTime: '05:30', lat: 16.0641, lng: 108.2475, wikiSlug: 'My_Khe_beach_2', imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=960' },
+      { id: 'son-tra', name: 'Bán đảo Sơn Trà', category: 'nature', description: 'Cung đường ven biển tuyệt đẹp, rừng nguyên sinh và điểm ngắm vịnh.', cost: 80000, durationHours: 3, bestTime: '08:00', lat: 16.1188, lng: 108.2875, wikiSlug: 'Son_Tra_Da_Nang', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Ban_dao_Son_Tra.jpg/960px-Ban_dao_Son_Tra.jpg' },
+      { id: 'ngu-hanh-son', name: 'Ngũ Hành Sơn', category: 'culture', description: 'Quần thể hang động, chùa cổ và làng đá mỹ nghệ Non Nước.', cost: 80000, durationHours: 2, bestTime: '15:00', lat: 15.9955, lng: 108.2591, wikiSlug: 'Ngu_Hanh_Son_Da_Nang', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Ngu_hanh_son_toan_canh.jpg/960px-Ngu_hanh_son_toan_canh.jpg' },
+      { id: 'seafood', name: 'Hải sản Mỹ Khê', category: 'food', description: 'Bữa tối hải sản tươi sống ven biển Mỹ Khê, đậm vị miền Trung.', cost: 250000, durationHours: 1.5, bestTime: '18:00', lat: 16.0677, lng: 108.2459, wikiSlug: 'Seafood_restaurant_in_Da_Nang', imageUrl: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'con-market', name: 'Chợ Cồn', category: 'food', description: 'Thiên đường ăn vặt bánh xèo, ốc hút, kem bơ và đặc sản làm quà.', cost: 120000, durationHours: 1.5, bestTime: '16:00', lat: 16.0718, lng: 108.2177, wikiSlug: 'Cho_Con_Da_Nang', imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+      { id: 'ba-na-hills', name: 'Bà Nà Hills', category: 'landmark', description: 'Khu du lịch trên đỉnh núi Chúa với Cầu Vàng và cáp treo xuyên mây.', cost: 750000, durationHours: 4, bestTime: '08:00', lat: 16.0189, lng: 107.9969, wikiSlug: 'Golden_Bridge_(Ba_Na_Hills)', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Golden_Bridge_at_Ba_Na_Hills_20250718.jpg/960px-Golden_Bridge_at_Ba_Na_Hills_20250718.jpg' },
+      { id: 'linh-ung-pagoda', name: 'Chùa Linh Ứng', category: 'culture', description: 'Ngôi chùa nổi tiếng trên sườn Sơn Trà với tượng Quan Âm hướng biển.', cost: 0, durationHours: 1.5, bestTime: '10:00', lat: 16.1006, lng: 108.2771, wikiSlug: 'Chua_Linh_Ung_Son_Tra', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Linh_Ung_Pagoda_18.jpg/960px-Linh_Ung_Pagoda_18.jpg' },
     ],
-    // Add image URLs here in the future if needed
     localTransport: [
       { label: 'Grab/taxi nội đô', price: 350000, note: 'Phù hợp nhóm 2-4 người, linh hoạt theo điểm đã chọn.' },
       { label: 'Thuê xe máy', price: 180000, note: 'Tiết kiệm, hợp lịch Cầu Rồng - Mỹ Khê - Chợ Cồn.' },
@@ -23,13 +49,18 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Quảng Bình': {
     center: 'Đồng Hới - Quảng Bình',
+    provinceName: 'Quảng Bình',
+    tagline: 'Vương quốc hang động Phong Nha & bãi biển Nhật Lệ nguyên sơ',
+    bestSeason: 'Tháng 3 – Tháng 8',
+    avgTemp: '26–32°C',
+    accentColor: '#0D9488',
     startPoint: { name: 'Khách sạn trung tâm Đồng Hới', lat: 17.4689, lng: 106.6223 },
     places: [
-      { id: 'nhat-le', name: 'Biển Nhật Lệ', category: 'beach', description: 'Dạo biển, ăn hải sản và ngắm hoàng hôn.', cost: 70000, durationHours: 2, bestTime: '16:30', lat: 17.4850, lng: 106.6325, wikiSlug: 'Nhat_Le_beach_Quang_Binh' },
-      { id: 'phong-nha', name: 'Phong Nha - Kẻ Bàng', category: 'nature', description: 'Di sản thiên nhiên, tour hang động nổi bật.', cost: 450000, durationHours: 5, bestTime: '08:00', lat: 17.5906, lng: 106.2836, wikiSlug: 'Phong_Nha-Ke_Bang_National_Park' },
-      { id: 'thien-duong', name: 'Động Thiên Đường', category: 'nature', description: 'Hang động lớn, nên đi buổi sáng.', cost: 300000, durationHours: 3, bestTime: '09:00', lat: 17.5203, lng: 106.2269, wikiSlug: 'Paradise_Cave,_Vietnam' },
-      { id: 'quang-phu', name: 'Đồi cát Quang Phú', category: 'landmark', description: 'Chụp ảnh, trượt cát, hợp chiều muộn.', cost: 60000, durationHours: 1.5, bestTime: '16:00', lat: 17.5347, lng: 106.6043, wikiSlug: 'Quang_Phu_sand_dunes' },
-      { id: 'dong-hoi-food', name: 'Nhà hàng hải sản Đồng Hới', category: 'food', description: 'Hải sản và cháo canh địa phương.', cost: 220000, durationHours: 1.5, bestTime: '18:30', lat: 17.4832, lng: 106.6228, wikiSlug: 'Dong_Hoi_seafood' },
+      { id: 'nhat-le', name: 'Biển Nhật Lệ', category: 'beach', description: 'Bãi cát mịn thoáng đãng, tắm biển và đón hoàng hôn cuối ngày.', cost: 70000, durationHours: 2, bestTime: '16:30', lat: 17.485, lng: 106.6325, wikiSlug: 'Nhat_Le_beach_Quang_Binh', imageUrl: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&q=80&w=960' },
+      { id: 'phong-nha', name: 'Phong Nha - Kẻ Bàng', category: 'nature', description: 'Di sản thiên nhiên thế giới với sông Son và hệ thống hang động kỳ vĩ.', cost: 450000, durationHours: 5, bestTime: '08:00', lat: 17.5906, lng: 106.2836, wikiSlug: 'Phong_Nha-Ke_Bang_National_Park', imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
+      { id: 'thien-duong', name: 'Động Thiên Đường', category: 'nature', description: 'Hang động khô dài nhất châu Á với thạch nhũ lộng lẫy.', cost: 300000, durationHours: 3, bestTime: '09:00', lat: 17.5203, lng: 106.2269, wikiSlug: 'Paradise_Cave,_Vietnam', imageUrl: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&q=80&w=960' },
+      { id: 'quang-phu', name: 'Đồi cát Quang Phú', category: 'landmark', description: 'Trượt cát, săn ảnh ánh nắng chiều trên những triền cát trắng.', cost: 60000, durationHours: 1.5, bestTime: '16:00', lat: 17.5347, lng: 106.6043, wikiSlug: 'Quang_Phu_sand_dunes', imageUrl: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&q=80&w=960' },
+      { id: 'dong-hoi-food', name: 'Hải sản Đồng Hới', category: 'food', description: 'Hải sản tươi, cháo canh và bánh bột lọc Quảng Bình.', cost: 220000, durationHours: 1.5, bestTime: '18:30', lat: 17.4832, lng: 106.6228, wikiSlug: 'Dong_Hoi_seafood', imageUrl: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Taxi/Grab nội đô', price: 250000, note: 'Tốt cho Nhật Lệ, Quang Phú, trung tâm Đồng Hới.' },
@@ -39,13 +70,18 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Huế': {
     center: 'Trung tâm Huế',
+    provinceName: 'Thừa Thiên Huế',
+    tagline: 'Cố đô trầm mặc bên dòng sông Hương và ẩm thực cung đình',
+    bestSeason: 'Tháng 1 – Tháng 4',
+    avgTemp: '22–28°C',
+    accentColor: '#7C3AED',
     startPoint: { name: 'Khách sạn trung tâm Huế', lat: 16.4635, lng: 107.5904 },
     places: [
-      { id: 'dai-noi', name: 'Đại Nội Huế', category: 'culture', description: 'Điểm chính để tìm hiểu cố đô.', cost: 200000, durationHours: 3, bestTime: '08:00', lat: 16.4692, lng: 107.5777, wikiSlug: 'Imperial_City,_Hue' },
-      { id: 'thien-mu', name: 'Chùa Thiên Mụ', category: 'culture', description: 'Chùa cổ bên sông Hương.', cost: 30000, durationHours: 1.5, bestTime: '15:30', lat: 16.4536, lng: 107.5457, wikiSlug: 'Thien_Mu_Pagoda' },
-      { id: 'song-huong', name: 'Sông Hương', category: 'landmark', description: 'Dạo thuyền hoặc đi bộ buổi tối.', cost: 150000, durationHours: 1.5, bestTime: '19:00', lat: 16.4661, lng: 107.5927, wikiSlug: 'Perfume_River' },
-      { id: 'bun-bo', name: 'Bún bò Huế', category: 'food', description: 'Bữa sáng hoặc tối đặc trưng.', cost: 60000, durationHours: 1, bestTime: '07:00', lat: 16.4637, lng: 107.5909, wikiSlug: 'Bun_bo_Hue' },
-      { id: 'tu-duc-tomb', name: 'Lăng Tự Đức', category: 'culture', description: 'Lăng tẩm của vua Tự Đức, kiến trúc cổ kính.', cost: 150000, durationHours: 2, bestTime: '14:00', lat: 16.4200, lng: 107.5790, wikiSlug: 'Tomb_of_Tu_Duc' },
+      { id: 'dai-noi', name: 'Đại Nội Huế', category: 'culture', description: 'Quần thể hoàng thành triều Nguyễn, kiến trúc cung đình uy nghiêm.', cost: 200000, durationHours: 3, bestTime: '08:00', lat: 16.4692, lng: 107.5777, wikiSlug: 'Imperial_City,_Hue', imageUrl: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'thien-mu', name: 'Chùa Thiên Mụ', category: 'culture', description: 'Ngôi chùa cổ kính với tháp Phước Duyên soi bóng xuống sông Hương.', cost: 30000, durationHours: 1.5, bestTime: '15:30', lat: 16.4536, lng: 107.5457, wikiSlug: 'Thien_Mu_Pagoda', imageUrl: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&q=80&w=960' },
+      { id: 'song-huong', name: 'Sông Hương & Cầu Trường Tiền', category: 'landmark', description: 'Dạo thuyền rồng nghe ca Huế và ngắm cầu Trường Tiền lên đèn.', cost: 150000, durationHours: 1.5, bestTime: '19:00', lat: 16.4661, lng: 107.5927, wikiSlug: 'Perfume_River', imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
+      { id: 'bun-bo', name: 'Phố ẩm thực Bún bò Huế', category: 'food', description: 'Bún bò Huế chuẩn vị sả ruốc, bánh bèo nậm lọc và chè hẻm.', cost: 60000, durationHours: 1, bestTime: '07:00', lat: 16.4637, lng: 107.5909, wikiSlug: 'Bun_bo_Hue', imageUrl: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&q=80&w=960' },
+      { id: 'tu-duc-tomb', name: 'Lăng Tự Đức', category: 'culture', description: 'Kiến trúc lăng tẩm nên thơ hòa mình giữa hồ sen và rừng thông.', cost: 150000, durationHours: 2, bestTime: '14:00', lat: 16.42, lng: 107.579, wikiSlug: 'Tomb_of_Tu_Duc', imageUrl: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Taxi nội đô', price: 280000, note: 'Hợp nhóm nhỏ và lịch Đại Nội - Thiên Mụ.' },
@@ -55,25 +91,38 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Hội An': {
     center: 'Phố cổ Hội An',
-    startPoint: { name: 'Khách sạn trung tâm Hội An', lat: 15.8794, lng: 108.3360 },
+    provinceName: 'Quảng Nam',
+    tagline: 'Phố tường vàng rực rỡ đèn lồng bên dòng sông Hoài',
+    bestSeason: 'Tháng 2 – Tháng 7',
+    avgTemp: '25–30°C',
+    accentColor: '#D97706',
+    startPoint: { name: 'Khách sạn trung tâm Hội An', lat: 15.8812, lng: 108.3382 },
     places: [
-      { id: 'ancient-town', name: 'Phố cổ Hội An', category: 'culture', description: 'Di sản văn hóa thế giới, dạo phố, ngắm đèn lồng.', cost: 120000, durationHours: 3, bestTime: '16:00', lat: 15.8794, lng: 108.3360, wikiSlug: 'Hoi_An_Ancient_Town' },
-      { id: 'japanese-bridge', name: 'Chùa Cầu', category: 'landmark', description: 'Biểu tượng của Hội An, kiến trúc độc đáo.', cost: 0, durationHours: 1, bestTime: '17:00', lat: 15.8769, lng: 108.3339, wikiSlug: 'Japanese_Bridge,_Hoi_An' },
-      { id: 'thanh-ha-pottery', name: 'Làng gốm Thanh Hà', category: 'culture', description: 'Tìm hiểu nghề gốm truyền thống, tự tay làm sản phẩm.', cost: 30000, durationHours: 2, bestTime: '09:00', lat: 15.8880, lng: 108.3190, wikiSlug: 'Thanh_Ha_Pottery_Village' },
+      { id: 'ancient-town', name: 'Phố cổ Hội An', category: 'culture', description: 'Di sản văn hóa thế giới, dạo phố đèn lồng và thả hoa đăng sông Hoài.', cost: 120000, durationHours: 3, bestTime: '16:00', lat: 15.8794, lng: 108.336, wikiSlug: 'Hoi_An_Ancient_Town', imageUrl: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'japanese-bridge', name: 'Chùa Cầu', category: 'landmark', description: 'Biểu tượng kiến trúc giao thoa Nhật – Hoa – Việt giữa lòng phố cổ.', cost: 0, durationHours: 1, bestTime: '17:00', lat: 15.8769, lng: 108.3339, wikiSlug: 'Japanese_Bridge,_Hoi_An', imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
+      { id: 'an-bang-beach', name: 'Biển An Bàng', category: 'beach', description: 'Bãi biển yên bình cách phố cổ 4km, lý tưởng để chill và tắm biển.', cost: 50000, durationHours: 2, bestTime: '06:30', lat: 15.9128, lng: 108.3401, imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=960' },
+      { id: 'cao-lau-food', name: 'Ẩm thực Cao lầu & Mót', category: 'food', description: 'Thưởng thức cao lầu, cơm gà phố Hội và nước thảo mộc Mót.', cost: 100000, durationHours: 1.5, bestTime: '12:00', lat: 15.8781, lng: 108.3315, imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+      { id: 'thanh-ha-pottery', name: 'Làng gốm Thanh Hà', category: 'culture', description: 'Làng nghề gốm 500 năm tuổi bên sông Thu Bồn, tự tay nặn gốm.', cost: 35000, durationHours: 2, bestTime: '09:00', lat: 15.888, lng: 108.319, wikiSlug: 'Thanh_Ha_Pottery_Village', imageUrl: 'https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Đi bộ/Xe đạp', price: 0, note: 'Tốt nhất để khám phá phố cổ.' },
-      { label: 'Taxi/Grab', price: 100000, note: 'Phù hợp di chuyển ra ngoại ô.' },
+      { label: 'Taxi/Grab', price: 100000, note: 'Phù hợp di chuyển ra biển An Bàng & làng gốm.' },
     ],
   },
   'Hà Nội': {
     center: 'Trung tâm Hà Nội',
-    startPoint: { name: 'Khách sạn trung tâm Hà Nội', lat: 21.0278, lng: 105.8342 },
+    provinceName: 'Hà Nội',
+    tagline: '36 phố phường ngàn năm văn hiến, cà phê trứng & hương cốm thu',
+    bestSeason: 'Tháng 9 – Tháng 11',
+    avgTemp: '20–27°C',
+    accentColor: '#E11D48',
+    startPoint: { name: 'Khách sạn khu Hoàn Kiếm', lat: 21.0278, lng: 105.845 },
     places: [
-      { id: 'hoan-kiem-lake', name: 'Hồ Hoàn Kiếm', category: 'nature', description: 'Biểu tượng của Hà Nội, dạo bộ, ngắm cảnh.', cost: 0, durationHours: 1.5, bestTime: '06:00', lat: 21.0288, lng: 105.8522, wikiSlug: 'Hoan_Kiem_Lake' },
-      { id: 'temple-of-literature', name: 'Văn Miếu - Quốc Tử Giám', category: 'culture', description: 'Trường đại học đầu tiên của Việt Nam.', cost: 30000, durationHours: 1.5, bestTime: '09:00', lat: 21.0288, lng: 105.8342, wikiSlug: 'Temple_of_Literature,_Hanoi' },
-      { id: 'old-quarter', name: 'Phố cổ Hà Nội', category: 'culture', description: 'Khám phá kiến trúc cổ, ẩm thực đường phố.', cost: 0, durationHours: 2, bestTime: '18:00', lat: 21.0320, lng: 105.8520, wikiSlug: 'Hanoi_Old_Quarter' },
-      { id: 'ho-chi-minh-mausoleum', name: 'Lăng Chủ tịch Hồ Chí Minh', category: 'landmark', description: 'Nơi an nghỉ của Bác Hồ.', cost: 0, durationHours: 1, bestTime: '07:30', lat: 21.0368, lng: 105.8340, wikiSlug: 'Ho_Chi_Minh_Mausoleum' },
+      { id: 'hoan-kiem-lake', name: 'Hồ Hoàn Kiếm & Đền Ngọc Sơn', category: 'nature', description: 'Trái tim Thủ đô, dạo bộ quanh hồ và chụp ảnh cầu Thê Húc đỏ rực.', cost: 50000, durationHours: 1.5, bestTime: '06:00', lat: 21.0288, lng: 105.8522, wikiSlug: 'Hoan_Kiem_Lake', imageUrl: 'https://images.unsplash.com/photo-1509030450996-dd1a26dda07a?auto=format&fit=crop&q=80&w=960' },
+      { id: 'temple-of-literature', name: 'Văn Miếu - Quốc Tử Giám', category: 'culture', description: 'Trường đại học đầu tiên của Việt Nam với kiến trúc cổ thanh tịnh.', cost: 70000, durationHours: 1.5, bestTime: '09:00', lat: 21.0288, lng: 105.8342, wikiSlug: 'Temple_of_Literature,_Hanoi', imageUrl: 'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&q=80&w=960' },
+      { id: 'old-quarter', name: 'Phố cổ Hà Nội & Tạ Hiện', category: 'food', description: 'Khám phá phở bò, bún chả, cà phê trứng và phố đi bộ sôi động.', cost: 150000, durationHours: 2.5, bestTime: '18:00', lat: 21.0338, lng: 105.852, wikiSlug: 'Hanoi_Old_Quarter', imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+      { id: 'ho-chi-minh-mausoleum', name: 'Quảng trường Ba Đình & Lăng Bác', category: 'landmark', description: 'Công trình lịch sử thiêng liêng và khuôn viên phủ Chủ tịch rợp bóng cây.', cost: 0, durationHours: 1.5, bestTime: '07:30', lat: 21.0368, lng: 105.834, wikiSlug: 'Ho_Chi_Minh_Mausoleum', imageUrl: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&q=80&w=960' },
+      { id: 'west-lake', name: 'Hồ Tây & Chùa Trấn Quốc', category: 'nature', description: 'Đạp xe đón gió hồ Tây và ngắm hoàng hôn rực rỡ bên chùa cổ.', cost: 40000, durationHours: 2, bestTime: '17:00', lat: 21.0478, lng: 105.8367, imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Đi bộ/Xe đạp', price: 0, note: 'Tốt nhất để khám phá phố cổ và Hồ Gươm.' },
@@ -83,11 +132,17 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Hồ Chí Minh': {
     center: 'Trung tâm TP.HCM',
-    startPoint: { name: 'Khách sạn trung tâm TP.HCM', lat: 10.7769, lng: 106.7009 },
+    provinceName: 'Hồ Chí Minh',
+    tagline: 'Kiến trúc Đông Dương, phố ẩm thực đêm & nhịp sống năng động',
+    bestSeason: 'Tháng 12 – Tháng 4',
+    avgTemp: '27–33°C',
+    accentColor: '#F97316',
+    startPoint: { name: 'Khách sạn Quận 1 - TP.HCM', lat: 10.7745, lng: 106.7019 },
     places: [
-      { id: 'notre-dame-cathedral', name: 'Nhà thờ Đức Bà', category: 'landmark', description: 'Biểu tượng kiến trúc Pháp cổ.', cost: 0, durationHours: 1, bestTime: '08:00', lat: 10.7797, lng: 106.6990, wikiSlug: 'Notre-Dame_Cathedral_Basilica_of_Saigon' },
-      { id: 'ben-thanh-market', name: 'Chợ Bến Thành', category: 'food', description: 'Chợ truyền thống, ẩm thực và mua sắm.', cost: 0, durationHours: 2, bestTime: '10:00', lat: 10.7729, lng: 106.6980, wikiSlug: 'Ben_Thanh_Market' },
-      { id: 'reunification-palace', name: 'Dinh Độc Lập', category: 'culture', description: 'Di tích lịch sử quan trọng.', cost: 40000, durationHours: 1.5, bestTime: '09:00', lat: 10.7787, lng: 106.6953, wikiSlug: 'Independence_Palace' },
+      { id: 'notre-dame-cathedral', name: 'Nhà thờ Đức Bà & Bưu điện TP', category: 'landmark', description: 'Cụm kiến trúc Pháp cổ gạch đỏ biểu tượng ngay trung tâm Quận 1.', cost: 0, durationHours: 1, bestTime: '08:00', lat: 10.7797, lng: 106.699, wikiSlug: 'Notre-Dame_Cathedral_Basilica_of_Saigon', imageUrl: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&q=80&w=960' },
+      { id: 'ben-thanh-market', name: 'Chợ Bến Thành', category: 'food', description: 'Biểu tượng thương mại Sài Gòn với đủ món ngon ba miền và cà phê sữa đá.', cost: 150000, durationHours: 2, bestTime: '10:00', lat: 10.7729, lng: 106.698, wikiSlug: 'Ben_Thanh_Market', imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+      { id: 'reunification-palace', name: 'Dinh Độc Lập', category: 'culture', description: 'Di tích lịch sử quốc gia đặc biệt giữa công viên xanh mát.', cost: 65000, durationHours: 1.5, bestTime: '09:00', lat: 10.7787, lng: 106.6953, wikiSlug: 'Independence_Palace', imageUrl: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&q=80&w=960' },
+      { id: 'nguyen-hue-street', name: 'Phố đi bộ Nguyễn Huệ & Bến Bạch Đằng', category: 'landmark', description: 'Không gian dạo phố sôi động, ngắm tòa nhà Landmark & du thuyền sông Sài Gòn.', cost: 100000, durationHours: 2, bestTime: '19:00', lat: 10.7734, lng: 106.7042, imageUrl: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Taxi/Grab', price: 180000, note: 'Linh hoạt di chuyển trong thành phố.' },
@@ -96,11 +151,18 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Nha Trang': {
     center: 'Trung tâm Nha Trang',
-    startPoint: { name: 'Khách sạn trung tâm Nha Trang', lat: 12.2388, lng: 109.1967 },
+    provinceName: 'Khánh Hòa',
+    tagline: 'Vịnh biển xanh ngọc, đảo Hòn Tre và di tích tháp Chăm cổ',
+    bestSeason: 'Tháng 3 – Tháng 9',
+    avgTemp: '26–31°C',
+    accentColor: '#0EA5E9',
+    startPoint: { name: 'Khách sạn đường Trần Phú', lat: 12.2408, lng: 109.1945 },
     places: [
-      { id: 'nha-trang-beach', name: 'Bãi biển Nha Trang', category: 'beach', description: 'Tắm biển, các hoạt động thể thao dưới nước.', cost: 0, durationHours: 3, bestTime: '06:00', lat: 12.2388, lng: 109.1967, wikiSlug: 'Nha_Trang_Beach' },
-      { id: 'vinpearl-land', name: 'Vinpearl Land Nha Trang', category: 'landmark', description: 'Khu vui chơi giải trí tổng hợp.', cost: 880000, durationHours: 6, bestTime: '09:00', lat: 12.2100, lng: 109.2300, wikiSlug: 'Vinpearl_Land_Nha_Trang' },
-      { id: 'po-nagar-cham-towers', name: 'Tháp Bà Ponagar', category: 'culture', description: 'Di tích kiến trúc Chăm cổ.', cost: 22000, durationHours: 1.5, bestTime: '14:00', lat: 12.2600, lng: 109.1960, wikiSlug: 'Po_Nagar_Cham_Towers' },
+      { id: 'nha-trang-beach', name: 'Bãi biển Trần Phú Nha Trang', category: 'beach', description: 'Dải cát vàng ôm trọn vịnh biển trong xanh, nhiều hoạt động thể thao biển.', cost: 0, durationHours: 2.5, bestTime: '06:00', lat: 12.2388, lng: 109.1967, wikiSlug: 'Nha_Trang_Beach', imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=960' },
+      { id: 'po-nagar-cham-towers', name: 'Tháp Bà Ponagar', category: 'culture', description: 'Quần thể kiến trúc Chăm Pa cổ kính nhìn ra cửa sông Cái.', cost: 30000, durationHours: 1.5, bestTime: '14:00', lat: 12.2654, lng: 109.1954, wikiSlug: 'Po_Nagar_Cham_Towers', imageUrl: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&q=80&w=960' },
+      { id: 'vinpearl-land', name: 'VinWonders Hòn Tre', category: 'landmark', description: 'Tổ hợp vui chơi giải trí đảo Hòn Tre với cáp treo vượt biển.', cost: 880000, durationHours: 5, bestTime: '09:00', lat: 12.221, lng: 109.239, wikiSlug: 'Vinpearl_Land_Nha_Trang', imageUrl: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&q=80&w=960' },
+      { id: 'nha-trang-seafood', name: 'Phố hải sản Tháp Bà & Nem nướng', category: 'food', description: 'Thưởng thức nem nướng Ninh Hòa, bún cá sứa và hải sản tươi.', cost: 220000, durationHours: 1.5, bestTime: '18:30', lat: 12.2632, lng: 109.1978, imageUrl: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'hon-chong', name: 'Hòn Chồng', category: 'nature', description: 'Quần thể đá tự nhiên sát biển với góc ngắm toàn vịnh Nha Trang.', cost: 30000, durationHours: 1.5, bestTime: '16:30', lat: 12.2735, lng: 109.2055, imageUrl: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Taxi/Grab', price: 200000, note: 'Phù hợp di chuyển giữa các điểm.' },
@@ -109,23 +171,68 @@ export const CITY_GUIDES: Record<string, CityGuide> = {
   },
   'Đà Lạt': {
     center: 'Trung tâm Đà Lạt',
-    startPoint: { name: 'Khách sạn trung tâm Đà Lạt', lat: 11.9404, lng: 108.4459 },
+    provinceName: 'Lâm Đồng',
+    tagline: 'Thành phố ngàn hoa, đồi thông sương sớm và cà phê săn mây',
+    bestSeason: 'Tháng 11 – Tháng 4',
+    avgTemp: '15–23°C',
+    accentColor: '#059669',
+    startPoint: { name: 'Khách sạn khu Hòa Bình - Đà Lạt', lat: 11.9432, lng: 108.4382 },
     places: [
-      { id: 'xuan-huong-lake', name: 'Hồ Xuân Hương', category: 'nature', description: 'Hồ nước thơ mộng giữa lòng thành phố.', cost: 0, durationHours: 1.5, bestTime: '07:00', lat: 11.9404, lng: 108.4459, wikiSlug: 'Xuan_Huong_Lake' },
-      { id: 'valley-of-love', name: 'Thung lũng Tình Yêu', category: 'landmark', description: 'Khu du lịch lãng mạn với nhiều cảnh đẹp.', cost: 100000, durationHours: 2, bestTime: '10:00', lat: 11.9700, lng: 108.4600, wikiSlug: 'Valley_of_Love,_Da_Lat' },
-      { id: 'cu-lan-village', name: 'Làng Cù Lần', category: 'culture', description: 'Làng du lịch sinh thái với vẻ đẹp hoang sơ.', cost: 60000, durationHours: 3, bestTime: '09:00', lat: 12.0500, lng: 108.4000, wikiSlug: 'Cu_Lan_Village' },
+      { id: 'xuan-huong-lake', name: 'Hồ Xuân Hương & Quảng trường Lâm Viên', category: 'nature', description: 'Dạo bộ bên mặt hồ sương sớm và check-in nụ hoa Atiso biểu tượng.', cost: 0, durationHours: 1.5, bestTime: '07:00', lat: 11.9404, lng: 108.4459, wikiSlug: 'Xuan_Huong_Lake', imageUrl: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'valley-of-love', name: 'Thung lũng Tình Yêu', category: 'landmark', description: 'Đồi thông xanh mướt, hồ Đa Thiện và vườn hoa rực rỡ sắc màu.', cost: 250000, durationHours: 2.5, bestTime: '09:30', lat: 11.9765, lng: 108.45, wikiSlug: 'Valley_of_Love,_Da_Lat', imageUrl: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&q=80&w=960' },
+      { id: 'dalat-night-market', name: 'Chợ đêm Đà Lạt & Lẩu gà lá é', category: 'food', description: 'Bánh tráng nướng, sữa đậu nành nóng và lẩu gà lá é giữa trời se lạnh.', cost: 180000, durationHours: 2, bestTime: '18:30', lat: 11.9424, lng: 108.4375, imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+      { id: 'tuyen-lam-lake', name: 'Hồ Tuyền Lâm & Thiền viện Trúc Lâm', category: 'nature', description: 'Chèo SUP giữa rừng thông tĩnh lặng và viếng thiền viện trên núi Phượng Hoàng.', cost: 120000, durationHours: 2.5, bestTime: '14:30', lat: 11.9038, lng: 108.4342, imageUrl: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'cu-lan-village', name: 'Làng Cù Lần', category: 'culture', description: 'Ngôi làng sinh thái giữa thung lũng rừng thông và suối trong.', cost: 100000, durationHours: 3, bestTime: '09:00', lat: 12.049, lng: 108.399, wikiSlug: 'Cu_Lan_Village', imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
     ],
     localTransport: [
       { label: 'Taxi/Grab', price: 180000, note: 'Phù hợp di chuyển giữa các điểm.' },
-      { label: 'Xe máy', price: 120000, note: 'Linh hoạt khám phá các điểm du lịch.' },
+      { label: 'Xe máy', price: 120000, note: 'Linh hoạt khám phá đồi thông và quán cà phê.' },
+    ],
+  },
+  'Sa Pa': {
+    center: 'Thị xã Sa Pa - Lào Cai',
+    provinceName: 'Lào Cai',
+    tagline: 'Đỉnh Fansipan mây phủ, bản Cát Cát và ruộng bậc thang Mường Hoa',
+    bestSeason: 'Tháng 9 – Tháng 11 & Tháng 3 – 5',
+    avgTemp: '12–21°C',
+    accentColor: '#10B981',
+    startPoint: { name: 'Quảng trường Nhà thờ Đá Sa Pa', lat: 22.3356, lng: 103.8419 },
+    places: [
+      { id: 'sapa-stone-church', name: 'Nhà thờ Đá Sa Pa', category: 'landmark', description: 'Biểu tượng kiến trúc đá cổ ngay trung tâm thị xã sương mù.', cost: 0, durationHours: 1, bestTime: '08:00', lat: 22.3356, lng: 103.8419, imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
+      { id: 'cat-cat-village', name: 'Bản Cát Cát', category: 'culture', description: 'Làng văn hóa người H’Mông với thác Tiên Sa và guồng nước gỗ.', cost: 150000, durationHours: 2.5, bestTime: '09:30', lat: 22.327, lng: 103.8315, imageUrl: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&q=80&w=960' },
+      { id: 'fansipan-cable', name: 'Cáp treo Fansipan Legend', category: 'nature', description: 'Chinh phục nóc nhà Đông Dương 3.143m giữa biển mây hùng vĩ.', cost: 800000, durationHours: 4, bestTime: '07:30', lat: 22.3033, lng: 103.775, imageUrl: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&q=80&w=960' },
+      { id: 'sapa-hotpot', name: 'Lẩu cá hồi & Đồ nướng Sa Pa', category: 'food', description: 'Thưởng thức cá hồi vân tươi, thắng cố và đồ nướng phố Cầu Mây.', cost: 250000, durationHours: 1.5, bestTime: '18:30', lat: 22.3342, lng: 103.8442, imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=960' },
+    ],
+    localTransport: [
+      { label: 'Xe máy', price: 150000, note: 'Phù hợp chạy thung lũng Mường Hoa & đèo Ô Quy Hồ.' },
+      { label: 'Taxi/Xe điện', price: 220000, note: 'Tiện lợi khi trời có sương mù.' },
+    ],
+  },
+  'Hạ Long': {
+    center: 'Bãi Cháy - Hạ Long',
+    provinceName: 'Quảng Ninh',
+    tagline: 'Kỳ quan vịnh đá vôi xanh ngọc, du thuyền & ẩm thực chả mực',
+    bestSeason: 'Tháng 4 – Tháng 10',
+    avgTemp: '24–30°C',
+    accentColor: '#0284C7',
+    startPoint: { name: 'Cảng tàu khách Quốc tế Hạ Long', lat: 20.951, lng: 107.0496 },
+    places: [
+      { id: 'halong-bay', name: 'Vịnh Hạ Long & Hang Sửng Sốt', category: 'nature', description: 'Du thuyền giữa hàng nghìn đảo đá vôi kỳ vĩ và chèo kayak trên vịnh.', cost: 650000, durationHours: 4.5, bestTime: '08:00', lat: 20.8448, lng: 107.0956, imageUrl: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=960' },
+      { id: 'bai-chay-beach', name: 'Biển Bãi Cháy', category: 'beach', description: 'Bãi biển rộng đẹp, đường dạo bộ ven vịnh và cầu Bãi Cháy rực sáng đêm.', cost: 0, durationHours: 2, bestTime: '16:30', lat: 20.9598, lng: 107.0445, imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=960' },
+      { id: 'quang-ninh-museum', name: 'Bảo tàng Quảng Ninh', category: 'culture', description: 'Công trình kính đen ấn tượng bên vịnh, tái hiện lịch sử đất mỏ & biển cả.', cost: 40000, durationHours: 1.5, bestTime: '14:00', lat: 20.9498, lng: 107.0953, imageUrl: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&q=80&w=960' },
+      { id: 'halong-seafood', name: 'Chợ Hạ Long & Chả mực giã tay', category: 'food', description: 'Thưởng thức bánh cuốn chả mực nóng hổi, sam biển và sá sùng.', cost: 200000, durationHours: 1.5, bestTime: '18:30', lat: 20.9522, lng: 107.0748, imageUrl: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&q=80&w=960' },
+    ],
+    localTransport: [
+      { label: 'Taxi/Grab', price: 200000, note: 'Tiện di chuyển giữa Bãi Cháy và Hòn Gai.' },
+      { label: 'Xe máy', price: 150000, note: 'Thoải mái chạy đường bao biển Trần Quốc Nghiễn.' },
     ],
   },
 };
 
 export const CATEGORY_LABELS: Record<PlaceCategory, string> = {
-  landmark: 'Điểm nổi tiếng',
-  beach: 'Biển',
-  food: 'Nhà hàng',
+  landmark: 'Danh thắng',
+  beach: 'Biển & Vịnh',
+  food: 'Ẩm thực',
   culture: 'Văn hóa',
   nature: 'Thiên nhiên',
 };
@@ -148,9 +255,9 @@ export const PLACE_DETAILS: Record<string, PlaceDetails> = {
     photoId: '1559592413-7cec4d0cae2b',
   },
   'dragon-bridge': {
-    desc: 'Biểu tượng của Đà Nẵng, phun lửa và nước vào 21h thứ 7 và Chủ nhật hàng tuần. Khu vực hai bên bờ sông rất hợp để đi bộ buổi tối.',
-    tip: 'Đến lúc 20h30 để có vị trí đẹp xem phun lửa, đứng phía cầu Trần Thị Lý.',
-    hours: 'Cả ngày, phun lửa: 21:00 T7-CN',
+    desc: 'Biểu tượng của Đà Nẵng, phun lửa và nước vào 21h thứ 6, thứ 7 và Chủ nhật hàng tuần. Khu vực hai bên bờ sông rất hợp để đi bộ buổi tối.',
+    tip: 'Đến lúc 20h30 để có vị trí đẹp xem phun lửa, đứng phía đầu rồng đường Trần Hưng Đạo.',
+    hours: 'Cả ngày, phun lửa: 21:00 T6-CN',
     activities: ['Chụp ảnh đêm', 'Xem phun lửa cuối tuần', 'Đi bộ ven sông Hàn'],
     keywords: ['Dragon Bridge Danang', 'Da Nang night bridge', 'Han river Vietnam', 'Vietnam city bridge'],
     photoId: '1598970434795-0c54fe7c0648',
@@ -165,7 +272,7 @@ export const PLACE_DETAILS: Record<string, PlaceDetails> = {
   },
   'son-tra': {
     desc: 'Bán đảo Sơn Trà có cung đường ven biển đẹp, nhiều điểm ngắm cảnh và hệ sinh thái rừng tự nhiên. Nếu may mắn có thể gặp voọc chà vá chân nâu.',
-    tip: 'Kết hợp tham quan Chùa Linh Ứng cùng ngày, thuê xe máy sẽ tiện nhất.',
+    tip: 'Kết hợp tham quan Chùa Linh Ứng cùng ngày, thuê xe số hoặc ô tô sẽ an toàn hơn trên dốc.',
     hours: '6:00 - 18:00',
     activities: ['Chạy xe cung ven biển', 'Ngắm cảnh từ đỉnh Bàn Cờ', 'Tìm voọc chà vá'],
     keywords: ['Son Tra peninsula', 'Da Nang peninsula beach', 'Vietnam coastal road', 'Vietnam nature viewpoint'],
@@ -261,20 +368,58 @@ export const PLACE_DETAILS: Record<string, PlaceDetails> = {
   },
 };
 
-export function resolveCityGuide(destination: string): CityGuide {
-  const key = Object.keys(CITY_GUIDES).find((city) =>
-    destination.toLowerCase().includes(city.toLowerCase()) || city.toLowerCase().includes(destination.toLowerCase())
-  );
+function normalizeVi(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
 
-  if (key) return CITY_GUIDES[key]!;
+const CITY_ALIASES: Array<{ guideKey: string; aliases: string[] }> = [
+  { guideKey: 'Đà Nẵng', aliases: ['da nang', 'danang'] },
+  { guideKey: 'Huế', aliases: ['hue', 'thua thien hue'] },
+  { guideKey: 'Hội An', aliases: ['hoi an', 'quang nam'] },
+  { guideKey: 'Đà Lạt', aliases: ['da lat', 'dalat', 'lam dong'] },
+  { guideKey: 'Nha Trang', aliases: ['nha trang', 'khanh hoa'] },
+  { guideKey: 'Quảng Bình', aliases: ['quang binh', 'dong hoi', 'phong nha'] },
+  { guideKey: 'Sa Pa', aliases: ['sa pa', 'sapa', 'lao cai'] },
+  { guideKey: 'Hạ Long', aliases: ['ha long', 'halong', 'quang ninh'] },
+  { guideKey: 'Hà Nội', aliases: ['ha noi', 'hanoi'] },
+  { guideKey: 'Hồ Chí Minh', aliases: ['ho chi minh', 'sai gon', 'tp hcm', 'tphcm', 'hcm'] },
+];
+
+export function resolveCityGuide(destination: string): CityGuide {
+  const normalized = normalizeVi(destination || '');
+
+  if (normalized) {
+    const aliasMatch = CITY_ALIASES.find(({ aliases }) =>
+      aliases.some((alias) => normalized.includes(alias) || alias.includes(normalized)),
+    );
+    if (aliasMatch && CITY_GUIDES[aliasMatch.guideKey]) {
+      return CITY_GUIDES[aliasMatch.guideKey]!;
+    }
+
+    const directKey = Object.keys(CITY_GUIDES).find((city) => {
+      const cityNorm = normalizeVi(city);
+      return normalized.includes(cityNorm) || cityNorm.includes(normalized);
+    });
+    if (directKey) return CITY_GUIDES[directKey]!;
+  }
 
   return {
     center: destination || 'Thành phố đã chọn',
+    provinceName: destination || undefined,
+    tagline: 'Khám phá địa điểm nổi bật và tự do sắp xếp lịch trình trên bản đồ',
+    bestSeason: 'Quanh năm',
+    avgTemp: '24–30°C',
+    accentColor: '#F97316',
     startPoint: { name: 'Điểm xuất phát trung tâm', lat: 16.0544, lng: 108.2022 },
     places: [
       { id: 'center', name: 'Trung tâm thành phố', category: 'landmark', description: 'Điểm bắt đầu thuận tiện cho lịch trình.', cost: 0, durationHours: 1, bestTime: '09:00', lat: 16.0544, lng: 108.2022 },
-      { id: 'local-food', name: 'Nhà hàng địa phương', category: 'food', description: 'Bữa ăn đặc sản theo vùng.', cost: 180000, durationHours: 1.5, bestTime: '18:00', lat: 16.0620, lng: 108.2200 },
-      { id: 'viewpoint', name: 'Điểm ngắm cảnh', category: 'nature', description: 'Điểm tham quan dễ kết hợp trong ngày.', cost: 100000, durationHours: 2, bestTime: '15:00', lat: 16.0750, lng: 108.2100 },
+      { id: 'local-food', name: 'Nhà hàng địa phương', category: 'food', description: 'Bữa ăn đặc sản theo vùng.', cost: 180000, durationHours: 1.5, bestTime: '18:00', lat: 16.062, lng: 108.22 },
+      { id: 'viewpoint', name: 'Điểm ngắm cảnh', category: 'nature', description: 'Điểm tham quan dễ kết hợp trong ngày.', cost: 100000, durationHours: 2, bestTime: '15:00', lat: 16.075, lng: 108.21 },
     ],
     localTransport: [
       { label: 'Taxi/Grab', price: 300000, note: 'Linh hoạt nhất khi chưa có lịch cố định.' },

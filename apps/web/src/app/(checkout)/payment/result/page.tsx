@@ -20,6 +20,11 @@ import { setPaymentStatus } from '@/store/slices/bookingSlice';
 import { getPaymentStatusByTransactionRef } from '@/lib/api/payment';
 import type { PaymentResultParams, PaymentStatus } from '@/types/payment';
 import { cn } from '@/lib/utils';
+import {
+  SUPPORT_EMAIL,
+  SUPPORT_HOTLINE,
+  SUPPORT_HOTLINE_TEL,
+} from '@/components/features/booking/Ticket/ticket-utils';
 
 const FINAL_STATUSES: PaymentStatus[] = [
   'COMPLETED',
@@ -138,13 +143,23 @@ function PaymentResultContent() {
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
   useEffect(() => {
-    const success = searchParams.get('success') === 'true';
-    const status = (searchParams.get('status') as PaymentStatus) || (success ? 'COMPLETED' : 'FAILED');
+    const rawSuccess = searchParams.get('success');
+    const rawStatus = searchParams.get('status') as PaymentStatus | null;
+    const vnpStatus =
+      searchParams.get('vnp_TransactionStatus') || searchParams.get('vnp_ResponseCode');
+
+    const success =
+      rawSuccess !== null
+        ? rawSuccess === 'true'
+        : rawStatus === 'COMPLETED' || vnpStatus === '00';
+    const status: PaymentStatus =
+      rawStatus || (success ? 'COMPLETED' : 'FAILED');
     const paymentId = searchParams.get('paymentId') || undefined;
     const transactionId = searchParams.get('transactionId') || undefined;
     const bankCode = searchParams.get('bankCode') || undefined;
     const message = searchParams.get('message') || undefined;
-    const responseCode = searchParams.get('responseCode') || undefined;
+    const responseCode =
+      searchParams.get('responseCode') || vnpStatus || undefined;
     const bookingId = searchParams.get('bookingId') || undefined;
 
     const paymentResult: PaymentResultParams = {
@@ -172,6 +187,7 @@ function PaymentResultContent() {
     }
 
     let active = true;
+    let pollTimeout: ReturnType<typeof setTimeout> | null = null;
     const startedAt = Date.now();
 
     const pollStatus = async () => {
@@ -213,20 +229,25 @@ function PaymentResultContent() {
           setIsCheckingStatus(false);
           return;
         }
-      } catch (_error) {
+      } catch {
         if (Date.now() - startedAt > POLLING_TIMEOUT_MS) {
           setIsCheckingStatus(false);
           return;
         }
       }
 
-      setTimeout(pollStatus, POLLING_INTERVAL_MS);
+      if (active) {
+        pollTimeout = setTimeout(pollStatus, POLLING_INTERVAL_MS);
+      }
     };
 
     void pollStatus();
 
     return () => {
       active = false;
+      if (pollTimeout) {
+        clearTimeout(pollTimeout);
+      }
     };
   }, [result?.paymentId, result?.status, dispatch]);
 
@@ -338,12 +359,13 @@ function PaymentResultContent() {
             {isSuccess ? (
               <>
                 <button
+                  type="button"
                   onClick={() => {
                     if (result.bookingId) {
-                      router.push(`/booking/ticket/${result.bookingId}`);
+                      router.push(`/booking/ticket/${encodeURIComponent(result.bookingId)}`);
                       return;
                     }
-                    router.push('/profile');
+                    router.push('/profile/bookings');
                   }}
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-deep focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/[0.125]"
                 >
@@ -351,6 +373,7 @@ function PaymentResultContent() {
                   Xem vé của tôi
                 </button>
                 <button
+                  type="button"
                   onClick={() => router.push('/')}
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-md border border-primary bg-transparent px-6 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/[0.125]"
                 >
@@ -361,13 +384,21 @@ function PaymentResultContent() {
             ) : (
               <>
                 <button
-                  onClick={() => router.back()}
+                  type="button"
+                  onClick={() => {
+                    if (result.bookingId) {
+                      router.push(`/booking/payment?bookingId=${encodeURIComponent(result.bookingId)}`);
+                      return;
+                    }
+                    router.push('/booking/payment');
+                  }}
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-deep focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/[0.125]"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Thử lại
                 </button>
                 <button
+                  type="button"
                   onClick={() => router.push('/')}
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-md border border-primary bg-transparent px-6 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/[0.125]"
                 >
@@ -382,13 +413,20 @@ function PaymentResultContent() {
         <div className="mt-6 flex flex-col items-center gap-2 rounded-md border border-border bg-muted px-4 py-4 text-center text-sm text-muted-foreground sm:flex-row sm:justify-center">
           <LifeBuoy className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
           <p>
-            Cần hỗ trợ? Liên hệ hotline <strong className="font-semibold text-foreground">1900-xxxx</strong> hoặc email{' '}
+            Cần hỗ trợ? Liên hệ hotline{' '}
             <a
-              href="mailto:support@vexeviet.com"
+              href={`tel:${SUPPORT_HOTLINE_TEL}`}
+              className="font-semibold text-foreground hover:text-primary"
+            >
+              {SUPPORT_HOTLINE}
+            </a>{' '}
+            hoặc email{' '}
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
               className="inline-flex items-center gap-1 font-semibold text-primary transition-colors duration-150 hover:text-primary-deep"
             >
               <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-              support@vexeviet.com
+              {SUPPORT_EMAIL}
             </a>
           </p>
         </div>

@@ -63,7 +63,7 @@
       "name": "Vé của tôi",
       "short_name": "Vé của tôi",
       "description": "Xem vé đã đặt",
-      "url": "/my-tickets",
+      "url": "/profile/bookings",
       "icons": [
         {
           "src": "/icons/icon-192x192.svg",

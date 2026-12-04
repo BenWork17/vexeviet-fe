@@ -1,1 +1,1 @@
-export { FilterPanel, type FilterPanelProps } from './FilterPanel';
+export { FilterPanel, type FilterPanelProps, type OperatorFilterOption } from './FilterPanel';

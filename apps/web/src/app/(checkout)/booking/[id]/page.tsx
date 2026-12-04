@@ -1,9 +1,28 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { SeatMap, SeatData } from '@/components/features/booking/SeatMap/SeatMap';
 import { BusSeatLayout } from '@/components/features/booking/SeatMap/layouts';
+import {
+  SeatMap3D,
+  SeatMapViewToggle,
+  formatDepartureDateParam,
+  normalizeSeatAvailabilityData,
+  type SeatMapViewMode,
+} from '@/components/features/booking/SeatMap/SeatMap3D';
+import { SmartSeatRecommenderBar } from '@/components/features/booking/SeatMap/SmartSeatRecommenderBar';
+import {
+  recommendSeats,
+  type SeatPreferenceId,
+} from '@/components/features/booking/SeatMap/seatRecommender';
+import {
+  clearGuestSeatDraft,
+  loadGuestSeatDraft,
+  parseBookingQueryContext,
+  pickQuickRecommendedSeatIds,
+  saveGuestSeatDraft,
+} from '@/components/features/booking/SeatMap/guestSeatDraft';
 import { CountdownTimer } from '@/components/features/booking/CountdownTimer';
 import { SeatConflictModal } from '@/components/features/booking/SeatConflictModal';
 import { SeatHoldExpiredModal } from '@/components/features/booking/SeatHoldExpiredModal';
@@ -20,198 +39,220 @@ import {
   initBooking,
   hydrateBooking,
   loadBookingContext,
+  saveBookingContext,
 } from '@/store/slices/bookingSlice';
 import { getSeatAvailability } from '@/lib/api/bookings';
 import { getRouteById } from '@/lib/api/routes';
 import type { SeatAvailability, SeatDetail } from '@vexeviet/types';
-import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowLeftRight,
+  CheckCircle2,
+  Loader2,
+  LogIn,
+  RefreshCw,
+  Users,
+  X,
+} from 'lucide-react';
 
 export default function BookingPage({ params }: { params: { id: string } }) {
+  return (
+    <Suspense fallback={<BookingLoading label="Đang tải sơ đồ ghế..." />}>
+      <BookingPageContent routeId={params.id} />
+    </Suspense>
+  );
+}
+
+function BookingPageContent({ routeId }: { routeId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
-  const { currentRoute } = useAppSelector((state) => state.booking);
+  const {
+    currentRoute,
+    selectedSeats: reduxSelectedSeats,
+    totalPrice: reduxTotalPrice,
+    pickupPointId,
+    dropoffPointId,
+  } = useAppSelector((state) => state.booking);
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  
-  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
-  // For standard/limousine buses
+
+  const queryContext = useMemo(
+    () => parseBookingQueryContext(searchParams),
+    [searchParams]
+  );
+
+  const [selectedSeats, setSelectedSeats] = useState<string[]>(() =>
+    currentRoute?.id === routeId ? reduxSelectedSeats : []
+  );
   const [seats, setSeatsData] = useState<SeatData[]>([]);
-  // For sleeper buses - use API response directly
   const [seatAvailability, setSeatAvailability] = useState<SeatAvailability | null>(null);
+  const [viewMode, setViewMode] = useState<SeatMapViewMode>('2d');
+  const [activePreference, setActivePreference] = useState<SeatPreferenceId | null>(null);
   const [loading, setLoading] = useState(true);
   const [isHydratingRoute, setIsHydratingRoute] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seatLimitNotice, setSeatLimitNotice] = useState<string | null>(null);
+  const [guestAuthNotice, setGuestAuthNotice] = useState<string | null>(null);
+  const [restoredSeatsNotice, setRestoredSeatsNotice] = useState<string | null>(null);
+  const [isRedirectingToLogin, setIsRedirectingToLogin] = useState(false);
   const [showConflictModal, setShowConflictModal] = useState(false);
   const [showExpiredModal, setShowExpiredModal] = useState(false);
   const [conflictedSeats, setConflictedSeats] = useState<string[]>([]);
-  
-  const routeId = params.id;
-  
-  // Seat hold hook
-  const { 
-    holdId, 
-    expiresAt, 
-    isHolding, 
-    isExpired,
-    hold, 
-    release,
-    clearHold,
-    refreshAvailability: refreshSeatAvailability 
-  } = useSeatHold({
-    onHoldSuccess: (data) => {
-      // Navigate to passenger info page after successful hold
-      dispatch(setSeats(selectedSeats));
-      dispatch(setTotalPrice(totalPrice));
-      dispatch(setStep('passenger-info'));
-      router.push('/booking/passenger-info');
-    },
-    onHoldError: (error) => {
-      // Check if it's a conflict error (409)
-      if (error.message.includes('409') || error.message.includes('conflict') || error.message.includes('đã có người')) {
-        setConflictedSeats(selectedSeats);
-        setShowConflictModal(true);
-      } else {
-        setError(error.message);
+
+  const redirectTimerRef = useRef<number | null>(null);
+  const pendingDraftRestoreRef = useRef(false);
+  const selectedSeatsRef = useRef<string[]>(selectedSeats);
+  selectedSeatsRef.current = selectedSeats;
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
       }
-    },
-    onExpire: () => {
-      setShowExpiredModal(true);
-    },
-  });
-  
-  const currentBusType = seatAvailability?.busTemplate?.busType || currentRoute?.busType || 'STANDARD';
+    };
+  }, []);
+
+  const currentBusType =
+    seatAvailability?.busTemplate?.busType || currentRoute?.busType || 'STANDARD';
   const busTypeDisplay = currentBusType.toString().toUpperCase();
   const busTypeLabel =
     {
       STANDARD: 'Ghế ngồi',
       SLEEPER: 'Giường nằm',
+      SLEEPER_BUS: 'Giường nằm',
       LIMOUSINE: 'Limousine',
       VIP: 'Ghế VIP',
     }[busTypeDisplay] || 'Xe khách';
   const basePrice = currentRoute?.price || 250000;
   const vipSurcharge = 50000;
 
-  // Check if this is a sleeper bus (case-insensitive)
-  const isSleeper = busTypeDisplay === 'SLEEPER';
+  const isSleeper =
+    busTypeDisplay === 'SLEEPER' ||
+    busTypeDisplay === 'SLEEPER_BUS' ||
+    (seatAvailability?.busTemplate?.floors ?? 1) >= 2;
 
-  const normalizeAvailability = useCallback(
-    (raw: SeatAvailability): { normalized: SeatAvailability; mappedSeats: SeatData[] } => {
-      const availability: SeatAvailability = {
-        ...raw,
-        seats: [...raw.seats],
-        busTemplate: raw.busTemplate ? { ...raw.busTemplate } : raw.busTemplate,
-      };
-
-      let detectedBusType = availability.busTemplate?.busType || currentRoute?.busType || 'STANDARD';
-
-      const isSleeperLabels = availability.seats.some(
-        (s) =>
-          s.seatNumber?.includes('-L') ||
-          s.seatNumber?.includes('-U') ||
-          s.seatLabel?.includes('-L') ||
-          s.seatLabel?.includes('-U')
-      );
-
-      if (isSleeperLabels && detectedBusType !== 'SLEEPER') {
-        detectedBusType = 'SLEEPER';
-      }
-
-      if (!availability.busTemplate) {
-        const seatCount = availability.seats.length;
-
-        if (detectedBusType === 'SLEEPER') {
-          availability.busTemplate = {
-            id: 'auto-sleeper',
-            name: seatCount >= 38 ? 'Xe Giường Nằm 42 Chỗ' : 'Xe Giường Nằm 34 Chỗ VIP',
-            busType: 'SLEEPER',
-            totalSeats: seatCount,
-            floors: 2,
-            rowsPerFloor: seatCount >= 38 ? 7 : 6,
-            columns: ['A', '_', 'B', '_', 'C'],
-            layoutImage: null,
-          };
-        } else if (detectedBusType === 'LIMOUSINE') {
-          availability.busTemplate = {
-            id: 'auto-limousine',
-            name: seatCount <= 25 ? 'Limousine 22 Chỗ VIP' : 'Limousine 34 Chỗ',
-            busType: 'LIMOUSINE',
-            totalSeats: seatCount,
-            floors: 1,
-            rowsPerFloor: seatCount <= 25 ? 11 : 17,
-            columns: ['A', '_', 'B'],
-            layoutImage: null,
-          };
-        } else {
-          availability.busTemplate = {
-            id: 'auto-standard',
-            name: 'Xe Ghế Ngồi 45 Chỗ',
-            busType: 'STANDARD',
-            totalSeats: seatCount,
-            floors: 1,
-            rowsPerFloor: 12,
-            columns: ['A', 'B', '_', 'C', 'D'],
-            layoutImage: null,
-          };
-        }
-      }
-
-      availability.seats = availability.seats.map((s, index) => {
-        const label = s.seatNumber || s.seatLabel || '';
-
-        let floor = s.floor;
-        if (!floor) {
-          if (label.includes('-U')) floor = 2;
-          else if (label.includes('-L')) floor = 1;
-          else floor = 1;
-        }
-
-        const rowMatch = label.match(/\d+/);
-        const row = s.row || (rowMatch ? parseInt(rowMatch[0]) : Math.floor(index / 4) + 1);
-
-        const colMatch = label.match(/[A-Z]/);
-        const column = s.column || (colMatch ? colMatch[0] : ['A', 'B', 'C', 'D'][index % 4] || 'A');
-
-        return {
-          ...s,
-          id: s.id || label || `s-${index}`,
-          floor,
-          row,
-          column,
-          seatLabel: label || `${row}${column}`,
-          isSelectable: s.status === 'AVAILABLE' || s.isSelectable === true,
-          finalPrice: s.finalPrice || basePrice || 250000,
-        };
-      });
-
-      const mappedSeats: SeatData[] = availability.seats.map((seat: SeatDetail) => ({
-        id: seat.id || seat.seatNumber || seat.seatLabel,
-        status: seat.status === 'AVAILABLE' ? 'available' : 'occupied',
-        type: seat.seatType === 'VIP' ? 'vip' : 'standard',
-      }));
-
-      return { normalized: availability, mappedSeats };
-    },
-    [currentRoute?.busType, basePrice]
+  const departureDate = useMemo(
+    () =>
+      queryContext.departureDateParam ||
+      formatDepartureDateParam(currentRoute?.departureTime),
+    [currentRoute?.departureTime, queryContext.departureDateParam]
   );
 
-  // Hydrate currentRoute from sessionStorage or API on direct URL entry / F5
-  useEffect(() => {
-    if (isAuthLoading) return;
+  const mapSeatsToLegacy = useCallback((normalized: SeatAvailability): SeatData[] => {
+    return normalized.seats.map((seat: SeatDetail) => ({
+      id: seat.id || seat.seatNumber || seat.seatLabel,
+      status: seat.status === 'AVAILABLE' ? 'available' : 'occupied',
+      type: seat.seatType === 'VIP' ? 'vip' : 'standard',
+    }));
+  }, []);
 
-    if (!isAuthenticated || !user) {
-      router.replace(`/login?redirect=${encodeURIComponent(`/booking/${routeId}`)}`);
-      return;
+  const totalPrice = useMemo(() => {
+    if (selectedSeats.length === 0) return 0;
+
+    if (seatAvailability && seatAvailability.seats.length > 0) {
+      return selectedSeats.reduce((sum, seatId) => {
+        const seat = seatAvailability.seats.find(
+          (s) => s.id === seatId || s.seatNumber === seatId || s.seatLabel === seatId
+        );
+        return sum + (seat?.finalPrice || basePrice);
+      }, 0);
+    }
+
+    return selectedSeats.reduce((sum, seatId) => {
+      const seat = seats.find((s) => s.id === seatId);
+      const price = seat?.type === 'vip' ? basePrice + vipSurcharge : basePrice;
+      return sum + price;
+    }, 0);
+  }, [selectedSeats, seats, basePrice, vipSurcharge, seatAvailability]);
+
+  const selectedSeatItems = useMemo(() => {
+    return selectedSeats.map((id) => {
+      const seat = seatAvailability?.seats.find(
+        (s) => s.id === id || s.seatNumber === id || s.seatLabel === id
+      );
+      return {
+        id,
+        label: seat?.seatLabel || seat?.seatNumber || id,
+        seatNumber: seat?.seatNumber || seat?.seatLabel || id,
+      };
+    });
+  }, [seatAvailability, selectedSeats]);
+
+  // Smart Seat Recommender computation (shared by both 2D & 3D views)
+  const seatRecommendation = useMemo(() => {
+    if (!activePreference || !seatAvailability?.seats?.length) return null;
+    return recommendSeats(
+      seatAvailability.seats,
+      seatAvailability.busTemplate,
+      activePreference,
+      3
+    );
+  }, [activePreference, seatAvailability]);
+
+  const recommendedSeatIds = useMemo(
+    () => seatRecommendation?.seatIds ?? [],
+    [seatRecommendation]
+  );
+
+  // Seat hold hook (invoked only when authenticated user clicks Continue)
+  const {
+    expiresAt,
+    isHolding,
+    isExpired,
+    hold,
+    clearHold,
+    refreshAvailability: refreshSeatAvailability,
+  } = useSeatHold({
+    onHoldSuccess: () => {
+      const labels = selectedSeatItems.map((item) => item.seatNumber);
+      clearGuestSeatDraft();
+      dispatch(setSeats(labels));
+      dispatch(setTotalPrice(totalPrice));
+      dispatch(setStep('passenger-info'));
+      router.push('/booking/passenger-info');
+    },
+    onHoldError: (holdError) => {
+      if (
+        holdError.message.includes('409') ||
+        holdError.message.includes('conflict') ||
+        holdError.message.includes('đã có người')
+      ) {
+        setConflictedSeats(selectedSeatItems.map((item) => item.label));
+        setShowConflictModal(true);
+      } else {
+        setError(holdError.message);
+      }
+    },
+    onExpire: () => {
+      setShowExpiredModal(true);
+    },
+  });
+
+  // Hydrate route & any pre-login selected seats (NO forced redirect for guests!)
+  useEffect(() => {
+    const guestDraft = loadGuestSeatDraft(routeId);
+    const persisted = loadBookingContext();
+
+    if (guestDraft && guestDraft.selectedSeats.length > 0) {
+      pendingDraftRestoreRef.current = true;
+      setSelectedSeats((prev) =>
+        prev.length > 0 ? prev : guestDraft.selectedSeats
+      );
     }
 
     if (currentRoute && currentRoute.id === routeId) {
       return;
     }
 
-    const persisted = loadBookingContext();
     if (persisted?.currentRoute && persisted.currentRoute.id === routeId) {
       dispatch(hydrateBooking(persisted));
-      if (persisted.selectedSeats && persisted.selectedSeats.length > 0) {
-        setSelectedSeats(persisted.selectedSeats);
+      const seatsToRestore =
+        guestDraft?.selectedSeats?.length
+          ? guestDraft.selectedSeats
+          : persisted.selectedSeats || [];
+      if (seatsToRestore.length > 0) {
+        setSelectedSeats(seatsToRestore);
       }
       return;
     }
@@ -228,14 +269,15 @@ export default function BookingPage({ params }: { params: { id: string } }) {
           setLoading(false);
           return;
         }
-        const priceNum = typeof data.price === 'string' ? parseFloat(data.price) : data.price || 0;
+        const priceNum =
+          typeof data.price === 'string' ? parseFloat(data.price) : data.price || 0;
         dispatch(
           initBooking({
             id: data.id,
             price: priceNum,
             busType: data.busType || 'STANDARD',
-            from: (data as any).departureLocation || data.origin || '',
-            to: (data as any).arrivalLocation || data.destination || '',
+            from: data.departureLocation || data.origin || '',
+            to: data.arrivalLocation || data.destination || '',
             departureTime: data.departureTime,
             operatorId: data.operator?.id || data.operatorId,
             operatorName:
@@ -244,23 +286,25 @@ export default function BookingPage({ params }: { params: { id: string } }) {
               undefined,
             operatorRating: data.operator?.rating ?? null,
             operatorReviewCount: data.operator?.reviewCount ?? 0,
-            pickupPoints: (data.pickupPoints || []).map((p: any, i: number) => ({
+            pickupPoints: (data.pickupPoints || []).map((p, i) => ({
               id: p.id || `p-${i + 1}`,
               time: p.time,
-              location: p.location || p.name || '',
+              location: p.location || '',
               address: p.address,
             })),
-            dropoffPoints: (data.dropoffPoints || []).map((p: any, i: number) => ({
+            dropoffPoints: (data.dropoffPoints || []).map((p, i) => ({
               id: p.id || `d-${i + 1}`,
               time: p.time,
-              location: p.location || p.name || '',
+              location: p.location || '',
               address: p.address,
             })),
           })
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
-          setError(err?.message || 'Không thể tải thông tin chuyến xe');
+          const message =
+            err instanceof Error ? err.message : 'Không thể tải thông tin chuyến xe';
+          setError(message);
           setLoading(false);
         }
       } finally {
@@ -274,200 +318,236 @@ export default function BookingPage({ params }: { params: { id: string } }) {
     return () => {
       cancelled = true;
     };
-  }, [routeId, currentRoute, dispatch, router, isAuthenticated, user, isAuthLoading]);
+  }, [routeId, currentRoute, dispatch]);
 
-  useEffect(() => {
-    if (isAuthLoading || !isAuthenticated || !user) return;
-    if (!currentRoute || currentRoute.id !== routeId) return;
+  const loadSeatMap = useCallback(
+    async (isRefresh = false) => {
+      if (!currentRoute || currentRoute.id !== routeId) return;
 
-    let cancelled = false;
-    async function fetchSeats() {
+      setLoading(true);
+      setError(null);
+
       try {
-        setLoading(true);
-        setError(null);
-
-        const departureDate = currentRoute?.departureTime
-          ? new Date(currentRoute.departureTime).toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0];
-
-        const availability = await getSeatAvailability(routeId, departureDate!);
-
-        if (cancelled) return;
+        const availability = isRefresh
+          ? await refreshSeatAvailability(routeId, departureDate)
+          : await getSeatAvailability(routeId, departureDate);
 
         if (!availability || !availability.seats || availability.seats.length === 0) {
           throw new Error('Không có dữ liệu chỗ ngồi từ server');
         }
 
-        const { normalized, mappedSeats } = normalizeAvailability(availability);
+        const normalized = normalizeSeatAvailabilityData(
+          availability,
+          currentRoute.busType,
+          basePrice
+        );
         setSeatAvailability(normalized);
-        setSeatsData(mappedSeats);
-      } catch (err: any) {
-        if (!cancelled) {
-          console.error('[BookingPage] Error:', err);
-          setError(err.message || 'Lỗi kết nối server');
+        setSeatsData(mapSeatsToLegacy(normalized));
+
+        // Reconcile persisted/guest-draft selections to valid AVAILABLE seat IDs (pure, outside state updater)
+        const prevTokens = selectedSeatsRef.current;
+        const validIds: string[] = [];
+        const droppedLabels: string[] = [];
+
+        prevTokens.forEach((token) => {
+          const matched = normalized.seats.find(
+            (s) => s.id === token || s.seatNumber === token || s.seatLabel === token
+          );
+          if (matched && matched.status === 'AVAILABLE' && matched.isSelectable) {
+            if (!validIds.includes(matched.id)) {
+              validIds.push(matched.id);
+            }
+          } else if (token) {
+            droppedLabels.push(matched?.seatLabel || token);
+          }
+        });
+
+        setSelectedSeats(validIds);
+        if (pendingDraftRestoreRef.current && droppedLabels.length > 0) {
+          setSeatLimitNotice(
+            `Ghế ${droppedLabels.join(', ')} vừa có khách khác đặt nên đã được bỏ chọn.`
+          );
         }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Lỗi kết nối server';
+        console.error('[BookingPage] Error:', err);
+        setError(message);
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        setLoading(false);
       }
+    },
+    [
+      basePrice,
+      currentRoute,
+      departureDate,
+      mapSeatsToLegacy,
+      refreshSeatAvailability,
+      routeId,
+    ]
+  );
+
+  // Load real seat availability immediately for both guests and authenticated users
+  useEffect(() => {
+    if (!currentRoute || currentRoute.id !== routeId) return;
+    void loadSeatMap(false);
+  }, [routeId, currentRoute, loadSeatMap]);
+
+  // Show restored-seats banner & clear draft once user returns authenticated after deferred login
+  useEffect(() => {
+    if (isAuthLoading || !isAuthenticated || loading || !pendingDraftRestoreRef.current) {
+      return;
     }
+    pendingDraftRestoreRef.current = false;
+    clearGuestSeatDraft();
+    if (selectedSeatItems.length > 0) {
+      const labels = selectedSeatItems.map((item) => item.label);
+      setRestoredSeatsNotice(
+        `Đã khôi phục ghế bạn chọn trước khi đăng nhập: ${labels.join(', ')}`
+      );
+    }
+  }, [isAuthLoading, isAuthenticated, loading, selectedSeatItems]);
 
-    fetchSeats();
-    return () => {
-      cancelled = true;
-    };
-  }, [routeId, currentRoute, isAuthenticated, user, isAuthLoading, normalizeAvailability]);
+  // Keep Redux bookingSlice continuously synchronized with live 2D/3D seat selection
+  // Always persist seatNumber labels (never raw UUIDs) so passenger-info/payment & sessionStorage stay consistent
+  useEffect(() => {
+    if (loading || !currentRoute || currentRoute.id !== routeId) return;
 
-  const generateFallbackSeats = (): SeatData[] => {
-    const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
-    const cols = [1, 2, 3, 4];
-    const seats: SeatData[] = [];
+    const seatNumbers = selectedSeatItems.map((item) => item.seatNumber);
+    const sameSeats =
+      reduxSelectedSeats.length === seatNumbers.length &&
+      reduxSelectedSeats.every((label, idx) => label === seatNumbers[idx]);
 
-    rows.forEach((row) => {
-      cols.forEach((col) => {
-        const id = `${row}${col}`;
-        const random = Math.random();
-        let status: SeatData['status'] = 'available';
-        if (random > 0.8) status = 'occupied';
-        
-        const type: SeatData['type'] = (row === 'A' || row === 'B') ? 'vip' : 'standard';
-        
-        seats.push({ id, status, type });
-      });
-    });
+    if (!sameSeats) {
+      dispatch(setSeats(seatNumbers));
+    }
+    if (reduxTotalPrice !== totalPrice) {
+      dispatch(setTotalPrice(totalPrice));
+    }
+  }, [
+    currentRoute,
+    dispatch,
+    loading,
+    reduxSelectedSeats,
+    reduxTotalPrice,
+    routeId,
+    selectedSeatItems,
+    totalPrice,
+  ]);
 
-    return seats;
-  };
-
-  const handleSeatSelect = (seatId: string) => {
-    setSelectedSeats((prev) => {
-      if (prev.includes(seatId)) {
-        setSeatLimitNotice(null);
-        return prev.filter((id) => id !== seatId);
-      }
-      if (prev.length >= 5) {
-        setSeatLimitNotice('Bạn chỉ có thể chọn tối đa 5 ghế cho mỗi lượt đặt.');
-        return prev;
-      }
+  const handleSeatSelect = useCallback((seatId: string) => {
+    setGuestAuthNotice(null);
+    const current = selectedSeatsRef.current;
+    if (current.includes(seatId)) {
       setSeatLimitNotice(null);
-      return [...prev, seatId];
-    });
-  };
-
-  const totalPrice = useMemo(() => {
-    if (selectedSeats.length === 0) return 0;
-    
-    // If we have detailed availability, use actual seat prices
-    if (seatAvailability && seatAvailability.seats.length > 0) {
-      return selectedSeats.reduce((sum, seatId) => {
-        const seat = seatAvailability.seats.find(s => s.id === seatId || s.seatNumber === seatId || s.seatLabel === seatId);
-        return sum + (seat?.finalPrice || basePrice);
-      }, 0);
+      setSelectedSeats(current.filter((id) => id !== seatId));
+      return;
     }
-    
-    // Fallback to base price + surcharges
-    return selectedSeats.reduce((sum, seatId) => {
-      const seat = seats.find((s) => s.id === seatId);
-      const price = seat?.type === 'vip' ? basePrice + vipSurcharge : basePrice;
-      return sum + price;
-    }, 0);
-  }, [selectedSeats, seats, basePrice, vipSurcharge, seatAvailability]);
+    if (current.length >= 5) {
+      setSeatLimitNotice('Bạn chỉ có thể chọn tối đa 5 ghế cho mỗi lượt đặt.');
+      return;
+    }
+    setSeatLimitNotice(null);
+    setSelectedSeats([...current, seatId]);
+  }, []);
+
+  const handleQuickApplyRecommendation = useCallback(() => {
+    if (!seatRecommendation || !activePreference) return;
+    const picked = pickQuickRecommendedSeatIds(
+      seatRecommendation.seatIds,
+      activePreference,
+      queryContext.targetPassengers
+    );
+    if (picked.length === 0) return;
+    setSeatLimitNotice(null);
+    setGuestAuthNotice(null);
+    setSelectedSeats(picked);
+  }, [activePreference, queryContext.targetPassengers, seatRecommendation]);
+
+  const handleClearSeats = useCallback(() => {
+    setSelectedSeats([]);
+    setSeatLimitNotice(null);
+    setGuestAuthNotice(null);
+  }, []);
 
   const handleContinue = async () => {
-    if (selectedSeats.length === 0) return;
-    
-    try {
-      // Hold seats before continuing
-      const departureDate = currentRoute?.departureTime 
-        ? new Date(currentRoute.departureTime).toISOString().split('T')[0] || ''
-        : new Date().toISOString().split('T')[0] || '';
+    if (selectedSeats.length === 0 || isHolding || isRedirectingToLogin || isAuthLoading) {
+      return;
+    }
 
-      // Map selected seat IDs back to seat numbers/labels as expected by backend
-      const seatLabels = selectedSeats.map(id => {
-        const seat = seatAvailability?.seats.find(s => s.id === id || s.seatNumber === id || s.seatLabel === id);
-        return seat?.seatNumber || seat?.seatLabel || id;
-      });
+    const seatLabels = selectedSeatItems.map((item) => item.seatNumber);
 
-      console.log('[BookingPage] Requesting hold:', {
+    // Deferred auth: guests browse & pick freely, only sign in when locking seats for 15 minutes
+    if (!isAuthenticated || !user) {
+      dispatch(setSeats(seatLabels));
+      dispatch(setTotalPrice(totalPrice));
+
+      if (currentRoute) {
+        saveBookingContext({
+          currentRoute,
+          selectedSeats: seatLabels,
+          passengerCount: seatLabels.length,
+          totalPrice,
+          step: 'seat-selection',
+          pickupPointId,
+          dropoffPointId,
+        });
+      }
+
+      saveGuestSeatDraft({
         routeId,
         departureDate,
-        seats: seatLabels,
-        ttlSeconds: 900
+        selectedSeats: seatLabels,
+        totalPrice,
       });
 
+      const queryStr = searchParams?.toString();
+      const currentUrl = `/booking/${routeId}${queryStr ? `?${queryStr}` : ''}`;
+
+      setGuestAuthNotice('Đăng nhập để giữ ghế 15 phút và tiếp tục điền thông tin');
+      setIsRedirectingToLogin(true);
+
+      redirectTimerRef.current = window.setTimeout(() => {
+        router.push(`/login?redirect=${encodeURIComponent(currentUrl)}`);
+      }, 450);
+      return;
+    }
+
+    try {
       await hold({
         routeId,
         departureDate,
         seats: seatLabels,
-        ttlSeconds: 900
+        ttlSeconds: 900,
       });
-      // Note: Navigation happens in onHoldSuccess callback
-    } catch (err) {
+    } catch {
       // Error handled in onHoldError callback
     }
   };
 
   const handleBack = () => {
-    router.back();
+    router.push(`/routes/${routeId}`);
   };
 
   const handleRefreshSeats = async () => {
     setShowConflictModal(false);
-
-    const departureDate = currentRoute?.departureTime
-      ? new Date(currentRoute.departureTime).toISOString().split('T')[0] || ''
-      : new Date().toISOString().split('T')[0] || '';
-
-    try {
-      setLoading(true);
-      setError(null);
-      const fresh = await refreshSeatAvailability(routeId, departureDate);
-      if (fresh && fresh.seats && fresh.seats.length > 0) {
-        const { normalized, mappedSeats } = normalizeAvailability(fresh);
-        setSeatAvailability(normalized);
-        setSeatsData(mappedSeats);
-
-        // Prune any previously selected seats that are no longer available
-        setSelectedSeats((prev) =>
-          prev.filter((seatId) => {
-            const seat = normalized.seats.find(
-              (s) => s.id === seatId || s.seatNumber === seatId || s.seatLabel === seatId
-            );
-            return Boolean(seat && seat.status === 'AVAILABLE' && seat.isSelectable);
-          })
-        );
-      } else {
-        setSelectedSeats((prev) => prev.filter((seatId) => !conflictedSeats.includes(seatId)));
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Không thể cập nhật sơ đồ ghế');
-    } finally {
-      setLoading(false);
-    }
+    await loadSeatMap(true);
   };
 
   const handleExpiredReturn = async () => {
     setShowExpiredModal(false);
-    await clearHold();
+    clearHold();
     dispatch(clearHoldInfo());
     router.push('/search');
   };
 
-  const getSelectedSeatLabels = () => {
-    if (!seatAvailability) return selectedSeats;
-    return selectedSeats.map(id => {
-      const seat = seatAvailability.seats.find(s => s.id === id || s.seatNumber === id || s.seatLabel === id);
-      return seat?.seatLabel || id;
-    });
-  };
-
-  if (isAuthLoading || !isAuthenticated || !user) {
-    return <BookingLoading label="Đang kiểm tra đăng nhập..." />;
-  }
-
   if (isHydratingRoute || loading) {
-    return <BookingLoading label={isHydratingRoute ? 'Đang tải thông tin chuyến xe...' : 'Đang tải sơ đồ ghế...'} />;
+    return (
+      <BookingLoading
+        label={
+          isHydratingRoute ? 'Đang tải thông tin chuyến xe...' : 'Đang tải sơ đồ ghế...'
+        }
+      />
+    );
   }
 
   if (!currentRoute) {
@@ -475,7 +555,9 @@ export default function BookingPage({ params }: { params: { id: string } }) {
       <div className="booking-state-page">
         <div className="booking-state-card">
           <h1 className="booking-state-title">Không tải được chuyến xe</h1>
-          <p className="booking-state-text">{error || 'Không tìm thấy thông tin chuyến xe.'}</p>
+          <p className="booking-state-text">
+            {error || 'Không tìm thấy thông tin chuyến xe.'}
+          </p>
           <div className="booking-state-actions">
             <button
               type="button"
@@ -490,209 +572,405 @@ export default function BookingPage({ params }: { params: { id: string } }) {
     );
   }
 
-  const selectedSeatLabels = getSelectedSeatLabels();
+  const baseSubtotal = basePrice * selectedSeats.length;
+  const netAdjustment = totalPrice - baseSubtotal;
+  const hasSeatData = Boolean(seatAvailability?.seats?.length || seats.length);
+  const targetPassengers = queryContext.targetPassengers;
+  const progressComplete =
+    targetPassengers !== null && selectedSeats.length >= targetPassengers;
+  const ctaBusy = isHolding || isRedirectingToLogin;
+  const ctaDisabled = selectedSeats.length === 0 || ctaBusy || isAuthLoading;
 
   return (
     <div className="booking-container pb-24 lg:pb-0">
       <FadeIn>
-      <button type="button" onClick={handleBack} className="booking-back-link">
-        <ArrowLeft size={16} aria-hidden="true" />
-        Quay lại chi tiết chuyến xe
-      </button>
+        <button type="button" onClick={handleBack} className="booking-back-link">
+          <ArrowLeft size={16} aria-hidden="true" />
+          Quay lại chi tiết chuyến xe
+        </button>
 
-      <h1 className="sr-only">
-        Chọn ghế cho tuyến {currentRoute.from} đến {currentRoute.to}
-      </h1>
+        <h1 className="sr-only">
+          Chọn ghế cho tuyến {currentRoute.from} đến {currentRoute.to}
+        </h1>
 
-      {error && (
-        <div className="booking-inline-alert" role="alert">
-          <AlertCircle size={18} aria-hidden="true" />
-          <div>
-            <strong>Thông báo</strong>
-            <p>{error}</p>
-          </div>
-        </div>
-      )}
-
-      <div className="booking-layout">
-        <div>
-          <div className="booking-bus-panel">
-            {seatAvailability?.busTemplate ? (
-              <BusSeatLayout
-                busTemplate={seatAvailability.busTemplate}
-                seats={seatAvailability.seats}
-                selectedSeats={selectedSeats}
-                onSeatSelect={handleSeatSelect}
-              />
-            ) : (
-              <div className="booking-bus">
-                <div className="booking-bus-head">
-                  <h2 className="booking-bus-name">{busTypeLabel}</h2>
-                  <p className="booking-bus-meta">Giá từ {basePrice.toLocaleString('vi-VN')}đ</p>
-                </div>
-                <SeatMap
-                  busType={busTypeDisplay === 'LIMOUSINE' ? 'Limousine' : 'Standard'}
-                  seats={seats}
-                  selectedSeats={selectedSeats}
-                  onSeatSelect={handleSeatSelect}
-                />
-              </div>
-            )}
-
-            <ul className="booking-legend" aria-label="Chú thích trạng thái ghế">
-              <li>
-                <span className="booking-legend-swatch" aria-hidden="true" />
-                Còn trống
-              </li>
-              <li>
-                <span className="booking-legend-swatch is-booked" aria-hidden="true" />
-                Đã đặt
-              </li>
-              <li>
-                <span className="booking-legend-swatch is-held" aria-hidden="true" />
-                Đang giữ
-              </li>
-              <li>
-                <span className="booking-legend-swatch is-selected" aria-hidden="true" />
-                Đang chọn
-              </li>
-              {!isSleeper ? (
-                <li>
-                  <span className="booking-legend-swatch is-vip" aria-hidden="true" />
-                  Ghế VIP
-                </li>
-              ) : null}
-            </ul>
-
-            {!isSleeper ? (
-              <p className="booking-vip-note">
-                <strong>Ghế VIP</strong>
-                <span>Phụ phí {vipSurcharge.toLocaleString('vi-VN')}đ mỗi ghế so với giá cơ bản.</span>
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <section className="booking-summary" aria-labelledby="booking-summary-title">
-          <div className="booking-panel-head">
-            <h2 id="booking-summary-title" className="booking-summary-title">
-              Chi tiết vé
-            </h2>
-            <p className="booking-panel-note">{selectedSeats.length}/5 ghế</p>
-          </div>
-
-          {currentRoute.operatorName ? (
-            <div className="booking-summary-block">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  {currentRoute.operatorName}
-                </span>
-                <OperatorRatingChip
-                  rating={currentRoute.operatorRating}
-                  reviewCount={currentRoute.operatorReviewCount}
-                />
-              </div>
-            </div>
-          ) : null}
-
-          {expiresAt && !isExpired ? (
-            <div className="booking-summary-block">
-              <CountdownTimer
-                expiresAt={expiresAt}
-                onExpire={() => {
-                  setShowExpiredModal(true);
-                }}
-              />
-            </div>
-          ) : null}
-
-          <div className="booking-summary-block">
-            <div className="booking-summary-row">
-              <span>Ghế đã chọn</span>
-              {selectedSeats.length === 0 ? <strong>Chưa chọn</strong> : null}
-            </div>
-            {selectedSeats.length > 0 ? (
-              <div className="booking-summary-seats">
-                {selectedSeatLabels.map((label) => (
-                  <span key={label} className="booking-seat-chip">
-                    {label}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            <p className="booking-summary-note">Tối đa 5 ghế cho mỗi lượt đặt.</p>
-            {seatLimitNotice ? (
-              <p className="booking-field-error" role="alert">
-                <AlertCircle size={14} aria-hidden="true" />
-                {seatLimitNotice}
-              </p>
-            ) : null}
-
-            {isSleeper && seatAvailability?.summary ? (
-              <div className="booking-summary-row">
-                <span>Còn trống</span>
-                <span>{seatAvailability.summary.availableSeats} giường</span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="booking-summary-block">
-            <div className="booking-summary-row">
-              <span>Giá vé cơ bản</span>
-              <span>{basePrice.toLocaleString('vi-VN')}đ</span>
-            </div>
-            {selectedSeats.length > 0 ? (
-              <div className="booking-summary-row">
-                <span>Phụ phí / giảm giá</span>
+        {(targetPassengers !== null ||
+          queryContext.isRoundTrip ||
+          restoredSeatsNotice) && (
+          <div className="sm3d-context-strip" aria-label="Thông tin hành trình đang chọn">
+            {targetPassengers !== null ? (
+              <span
+                className={`sm3d-context-pill sm3d-context-pill--progress${
+                  progressComplete ? ' is-complete' : ''
+                }`}
+                data-testid="passenger-seat-progress"
+              >
+                <Users size={14} aria-hidden="true" />
                 <span>
-                  {((totalPrice - basePrice * selectedSeats.length) / selectedSeats.length).toLocaleString('vi-VN')}đ
+                  {selectedSeats.length <= targetPassengers
+                    ? `Đã chọn ${selectedSeats.length}/${targetPassengers} ghế theo tìm kiếm`
+                    : `Đã chọn ${selectedSeats.length} ghế (tìm kiếm ${targetPassengers} khách · tối đa 5)`}
                 </span>
-              </div>
+              </span>
+            ) : null}
+
+            {queryContext.isRoundTrip ? (
+              <span
+                className="sm3d-context-pill sm3d-context-pill--roundtrip"
+                data-testid="roundtrip-badge"
+              >
+                <ArrowLeftRight size={14} aria-hidden="true" />
+                <span>
+                  Chuyến khứ hồi
+                  {queryContext.returnDateDisplay
+                    ? ` · Ngày về ${queryContext.returnDateDisplay}`
+                    : ''}
+                </span>
+              </span>
+            ) : null}
+
+            {restoredSeatsNotice ? (
+              <span className="sm3d-context-pill sm3d-context-pill--restored">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>{restoredSeatsNotice}</span>
+              </span>
             ) : null}
           </div>
+        )}
 
-          <div className="booking-summary-total">
-            <div>
-              <p className="booking-summary-total-label">Tổng cộng</p>
-              <p className="booking-summary-amount">{totalPrice.toLocaleString('vi-VN')}đ</p>
-              <p className="booking-summary-note">Đã bao gồm thuế và phí.</p>
+        {error && (
+          <div className="booking-inline-alert" role="alert">
+            <AlertCircle size={18} aria-hidden="true" />
+            <div className="flex-1">
+              <strong>Thông báo</strong>
+              <p>{error}</p>
             </div>
-          </div>
-
-          <div className="booking-summary-block">
             <button
               type="button"
-              onClick={handleContinue}
-              disabled={selectedSeats.length === 0 || isHolding}
-              aria-busy={isHolding}
-              className="booking-action"
+              onClick={() => void loadSeatMap(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-card px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:bg-accent"
             >
-              {isHolding ? (
-                <span className="inline-flex items-center justify-center gap-2">
-                  <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  Đang giữ chỗ…
-                </span>
-              ) : (
-                'Tiếp tục đặt vé'
-              )}
+              <RefreshCw size={13} aria-hidden="true" />
+              Thử lại
             </button>
-            <p className="booking-action-note">
-              Ghế được giữ trong 15 phút sau khi bạn tiếp tục.
-            </p>
           </div>
-        </section>
-      </div>
+        )}
 
+        <div className="booking-layout">
+          <div>
+            <div className="booking-bus-panel">
+              {hasSeatData ? (
+                <>
+                  <SeatMapViewToggle
+                    mode={viewMode}
+                    onChange={setViewMode}
+                    title={seatAvailability?.busTemplate?.name || busTypeLabel}
+                    subtitle={
+                      isSleeper
+                        ? 'Chuyển đổi giữa sơ đồ phẳng 2D và mô hình Cabin 3D 2 tầng có thể xoay & tách tầng'
+                        : 'Chuyển đổi giữa sơ đồ phẳng 2D và mô hình Cabin 3D tương tác trực quan'
+                    }
+                  />
+
+                  {seatAvailability?.seats?.length ? (
+                    <SmartSeatRecommenderBar
+                      activePreference={activePreference}
+                      onSelectPreference={setActivePreference}
+                      recommendation={seatRecommendation}
+                      selectedSeats={selectedSeats}
+                      onToggleSeat={handleSeatSelect}
+                      onQuickApply={handleQuickApplyRecommendation}
+                    />
+                  ) : null}
+
+                  {seatAvailability?.busTemplate ? (
+                    viewMode === '3d' ? (
+                      <SeatMap3D
+                        busTemplate={seatAvailability.busTemplate}
+                        seats={seatAvailability.seats}
+                        selectedSeats={selectedSeats}
+                        recommendedSeatIds={recommendedSeatIds}
+                        onSeatSelect={handleSeatSelect}
+                        onSwitchTo2D={() => setViewMode('2d')}
+                      />
+                    ) : (
+                      <BusSeatLayout
+                        busTemplate={seatAvailability.busTemplate}
+                        seats={seatAvailability.seats}
+                        selectedSeats={selectedSeats}
+                        recommendedSeatIds={recommendedSeatIds}
+                        onSeatSelect={handleSeatSelect}
+                      />
+                    )
+                  ) : (
+                    <div className={viewMode === '3d' ? 'w-full' : 'booking-bus'}>
+                      <div className="booking-bus-head">
+                        <h2 className="booking-bus-name">{busTypeLabel}</h2>
+                        <p className="booking-bus-meta">
+                          Giá từ {basePrice.toLocaleString('vi-VN')}đ
+                        </p>
+                      </div>
+                      <SeatMap
+                        busType={busTypeDisplay === 'LIMOUSINE' ? 'Limousine' : 'Standard'}
+                        seats={seats}
+                        selectedSeats={selectedSeats}
+                        recommendedSeatIds={recommendedSeatIds}
+                        onSeatSelect={handleSeatSelect}
+                        basePrice={basePrice}
+                        viewMode={viewMode}
+                        onViewModeChange={setViewMode}
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Không thể hiển thị sơ đồ ghế lúc này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadSeatMap(true)}
+                    className="booking-secondary-action"
+                  >
+                    <RefreshCw size={15} className="mr-2" aria-hidden="true" />
+                    Tải lại sơ đồ ghế
+                  </button>
+                </div>
+              )}
+
+              <ul className="booking-legend" aria-label="Chú thích trạng thái ghế">
+                <li>
+                  <span className="booking-legend-swatch" aria-hidden="true" />
+                  Còn trống
+                </li>
+                <li>
+                  <span className="booking-legend-swatch is-booked" aria-hidden="true" />
+                  Đã đặt
+                </li>
+                <li>
+                  <span className="booking-legend-swatch is-held" aria-hidden="true" />
+                  Đang giữ
+                </li>
+                <li>
+                  <span className="booking-legend-swatch is-selected" aria-hidden="true" />
+                  Đang chọn
+                </li>
+                {recommendedSeatIds.length > 0 ? (
+                  <li>
+                    <span className="sm3d-legend-swatch-rec" aria-hidden="true">
+                      ★
+                    </span>
+                    Gợi ý cho bạn
+                  </li>
+                ) : null}
+                {!isSleeper ? (
+                  <li>
+                    <span className="booking-legend-swatch is-vip" aria-hidden="true" />
+                    Ghế VIP
+                  </li>
+                ) : null}
+              </ul>
+
+              {!isSleeper ? (
+                <p className="booking-vip-note">
+                  <strong>Ghế VIP</strong>
+                  <span>
+                    Phụ phí {vipSurcharge.toLocaleString('vi-VN')}đ mỗi ghế so với giá cơ bản.
+                  </span>
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <section className="booking-summary" aria-labelledby="booking-summary-title">
+            <div className="booking-panel-head">
+              <h2 id="booking-summary-title" className="booking-summary-title">
+                Chi tiết vé
+              </h2>
+              <p className="booking-panel-note">
+                {targetPassengers !== null
+                  ? `${selectedSeats.length}/${targetPassengers} (tối đa 5 ghế)`
+                  : `${selectedSeats.length}/5 ghế`}
+              </p>
+            </div>
+
+            {currentRoute.operatorName ? (
+              <div className="booking-summary-block">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    {currentRoute.operatorName}
+                  </span>
+                  <OperatorRatingChip
+                    rating={currentRoute.operatorRating}
+                    reviewCount={currentRoute.operatorReviewCount}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {expiresAt && !isExpired ? (
+              <div className="booking-summary-block">
+                <CountdownTimer
+                  expiresAt={expiresAt}
+                  onExpire={() => {
+                    setShowExpiredModal(true);
+                  }}
+                />
+              </div>
+            ) : null}
+
+            <div className="booking-summary-block">
+              <div className="booking-summary-row">
+                <span>{isSleeper ? 'Giường / cabin đã chọn' : 'Ghế đã chọn'}</span>
+                {selectedSeats.length === 0 ? (
+                  <strong>Chưa chọn</strong>
+                ) : selectedSeats.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={handleClearSeats}
+                    className="text-xs font-bold text-primary-deep underline underline-offset-2 hover:text-primary"
+                  >
+                    Bỏ chọn tất cả
+                  </button>
+                ) : null}
+              </div>
+              {selectedSeatItems.length > 0 ? (
+                <div className="booking-summary-seats">
+                  {selectedSeatItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSeatSelect(item.id)}
+                      aria-label={`Bỏ chọn ${item.label}`}
+                      className="booking-seat-chip inline-flex items-center gap-1 border border-border/60 transition-colors hover:border-primary hover:bg-accent"
+                    >
+                      <span>{item.label}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="booking-summary-note">
+                {targetPassengers !== null
+                  ? `Tìm kiếm ${targetPassengers} hành khách · Có thể chọn linh hoạt 1–5 ghế.`
+                  : 'Tối đa 5 ghế cho mỗi lượt đặt.'}
+              </p>
+              {seatLimitNotice ? (
+                <p className="booking-field-error" role="alert">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {seatLimitNotice}
+                </p>
+              ) : null}
+
+              {seatAvailability?.summary ? (
+                <div className="booking-summary-row">
+                  <span>Còn trống</span>
+                  <strong>
+                    {seatAvailability.summary.availableSeats}{' '}
+                    {isSleeper ? 'giường' : 'ghế'}
+                  </strong>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="booking-summary-block">
+              <div className="booking-summary-row">
+                <span>
+                  Giá vé cơ bản
+                  {selectedSeats.length > 0 ? ` (${selectedSeats.length} ghế)` : ''}
+                </span>
+                <span>
+                  {(selectedSeats.length > 0 ? baseSubtotal : basePrice).toLocaleString(
+                    'vi-VN'
+                  )}
+                  đ
+                </span>
+              </div>
+              {selectedSeats.length > 0 && netAdjustment !== 0 ? (
+                <div className="booking-summary-row">
+                  <span>Phụ phí / giảm giá</span>
+                  <span>
+                    {netAdjustment > 0 ? '+' : ''}
+                    {netAdjustment.toLocaleString('vi-VN')}đ
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="booking-summary-total">
+              <div>
+                <p className="booking-summary-total-label">Tổng cộng</p>
+                <p className="booking-summary-amount">
+                  {totalPrice.toLocaleString('vi-VN')}đ
+                </p>
+                <p className="booking-summary-note">Đã bao gồm thuế và phí.</p>
+              </div>
+            </div>
+
+            <div className="booking-summary-block">
+              {guestAuthNotice ? (
+                <div
+                  className="sm3d-guest-notice sm3d-guest-notice--redirect mb-3"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="guest-auth-redirect-notice"
+                >
+                  <LogIn size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{guestAuthNotice}</span>
+                </div>
+              ) : !isAuthLoading && !isAuthenticated ? (
+                <div className="sm3d-guest-notice mb-3" data-testid="guest-browse-hint">
+                  <LogIn size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    Xem &amp; chọn ghế tự do không cần tài khoản. Chỉ đăng nhập khi bấm tiếp tục để giữ ghế 15 phút.
+                  </span>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleContinue}
+                disabled={ctaDisabled}
+                aria-busy={ctaBusy}
+                className="booking-action"
+              >
+                {ctaBusy ? (
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <Loader2
+                      size={16}
+                      className="animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                    {isRedirectingToLogin
+                      ? 'Đang chuyển tới đăng nhập…'
+                      : 'Đang giữ chỗ…'}
+                  </span>
+                ) : (
+                  'Tiếp tục đặt vé'
+                )}
+              </button>
+              <p className="booking-action-note">
+                {!isAuthLoading && !isAuthenticated
+                  ? 'Ghế bạn chọn sẽ được tự động giữ lại sau khi đăng nhập.'
+                  : 'Ghế được giữ trong 15 phút sau khi bạn tiếp tục.'}
+              </p>
+            </div>
+          </section>
+        </div>
       </FadeIn>
 
       {/* Sticky Mobile CTA Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card px-4 py-3 shadow-hn-md lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">
-              {selectedSeats.length > 0
-                ? `${selectedSeats.length} ghế: ${selectedSeatLabels.join(', ')}`
-                : 'Chưa chọn ghế'}
+            <p className="truncate text-xs font-medium text-muted-foreground">
+              {selectedSeatItems.length > 0
+                ? `${selectedSeatItems.length}${
+                    targetPassengers !== null ? `/${targetPassengers}` : ''
+                  } ghế: ${selectedSeatItems.map((item) => item.label).join(', ')}`
+                : targetPassengers !== null
+                  ? `Chưa chọn (tìm ${targetPassengers} ghế)`
+                  : 'Chưa chọn ghế'}
             </p>
             <p className="font-mono text-lg font-semibold text-foreground">
               {totalPrice.toLocaleString('vi-VN')}đ
@@ -701,14 +979,18 @@ export default function BookingPage({ params }: { params: { id: string } }) {
           <button
             type="button"
             onClick={handleContinue}
-            disabled={selectedSeats.length === 0 || isHolding}
-            aria-busy={isHolding}
+            disabled={ctaDisabled}
+            aria-busy={ctaBusy}
             className="inline-flex h-[44px] shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isHolding ? (
+            {ctaBusy ? (
               <>
-                <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                <span>Đang giữ chỗ…</span>
+                <Loader2
+                  size={16}
+                  className="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <span>{isRedirectingToLogin ? 'Đăng nhập…' : 'Đang giữ chỗ…'}</span>
               </>
             ) : (
               <span>Tiếp tục</span>

@@ -2,33 +2,23 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Eye, EyeOff } from 'lucide-react';
 import { ApiError, loadSession, signIn, warmUpApi } from '@/lib/api';
 
-/**
- * Real credential sign-in (§8). The demo buttons and the demo-session helper are
- * gone (D6/D7); the only way to a session is a successful `POST /auth/login`.
- *
- * Two failure registers are kept distinct on purpose (§10.7): a server refusal
- * renders the service's own message (a suspended account answers
- * `Invalid credentials`, exactly as a wrong password does — O5, and the console
- * must not invent "account suspended" copy), while a transport failure says
- * something only the client can know.
- */
-const NETWORK_MESSAGE = 'Không kết nối được tới máy chủ API. Kiểm tra mạng hoặc cấu hình NEXT_PUBLIC_API_URL rồi thử lại.';
+const NETWORK_MESSAGE =
+  'Không kết nối được tới máy chủ API. Kiểm tra mạng hoặc cấu hình NEXT_PUBLIC_API_URL rồi thử lại.';
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [wakingServer, setWakingServer] = useState(false);
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    // An already-authenticated admin lands on the dashboard rather than on a
-    // second login form. Deferred until after the first render so the page
-    // never flashes a redirect before storage has been read.
     if (loadSession()) {
       router.replace('/dashboard');
       return;
@@ -75,7 +65,7 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen place-items-center bg-ground px-4 py-10">
-      <section className="w-full max-w-[380px] rounded-sheet border border-border bg-sheet px-6 py-7">
+      <section className="w-full max-w-[392px] overflow-visible rounded-sheet border border-border bg-sheet px-6 py-7">
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="h-4 w-[2px] bg-accent" />
           <span className="text-small font-semibold text-muted">VeXeViet Operations</span>
@@ -95,35 +85,63 @@ export default function LoginPage() {
               autoComplete="username"
               required
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) setError(null);
+              }}
               placeholder="ten@nhaxe.vn"
               disabled={pending}
-              className="h-9 rounded-control border border-control bg-sheet px-3 text-[13px] text-ink transition-colors duration-[120ms] placeholder:text-muted focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+              className="h-9 w-full rounded-control border border-control bg-sheet px-3 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
             />
           </label>
 
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-ink">Mật khẩu</span>
-            <input
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={pending}
-              className="h-9 rounded-control border border-control bg-sheet px-3 text-[13px] text-ink transition-colors duration-[120ms] focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
-            />
+            <div className="relative overflow-visible">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (error) setError(null);
+                }}
+                disabled={pending}
+                className="h-9 w-full rounded-control border border-control bg-sheet pl-3 pr-9 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={pending}
+                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                aria-pressed={showPassword}
+                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-control text-muted transition-colors hover:bg-active hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </label>
 
           {error ? (
-            <p role="alert" className="rounded-control border border-pill-negative-bg bg-pill-negative-bg px-3 py-2 text-[13px] leading-5 text-pill-negative-ink">
+            <p
+              role="alert"
+              className="rounded-control border border-pill-negative-bg bg-pill-negative-bg px-3 py-2 text-[13px] leading-5 text-pill-negative-ink"
+            >
               {error}
             </p>
           ) : null}
 
           {wakingServer && !error ? (
-            <p role="status" className="rounded-control border border-rule bg-raised px-3 py-2 text-[12px] leading-5 text-muted">
+            <p
+              role="status"
+              className="rounded-control border border-rule bg-raised px-3 py-2 text-[12px] leading-5 text-muted"
+            >
               Máy chủ Cloud đang khởi động lại sau thời gian nghỉ, vui lòng đợi thêm giây lát…
             </p>
           ) : null}
@@ -154,7 +172,7 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-5 border-t border-rule pt-4 text-small leading-5 text-muted">
-          ADMIN xem toàn hệ thống. OPERATOR chỉ thấy dashboard, booking, thanh toán và tuyến thuộc nhà xe của mình.
+          ADMIN xem toàn hệ thống. OPERATOR chỉ thấy dashboard, booking, thanh toán, tuyến, đánh giá và hình ảnh thuộc nhà xe của mình.
         </p>
       </section>
     </main>

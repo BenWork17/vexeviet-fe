@@ -16,7 +16,12 @@ export function useServiceWorker(): UseServiceWorkerReturn {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let isReloading = false;
+
     const handleControllerChange = () => {
+      if (!hadController || isReloading) return;
+      isReloading = true;
       window.location.reload();
     };
 

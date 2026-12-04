@@ -20,6 +20,7 @@ interface BusSeatLayoutProps {
   busTemplate: BusTemplate;
   seats: SeatDetail[];
   selectedSeats: string[];
+  recommendedSeatIds?: string[];
   onSeatSelect: (seatId: string) => void;
 }
 
@@ -35,35 +36,90 @@ const LAYOUT_COMPONENTS: Record<string, React.ComponentType<LayoutProps>> = {
 };
 
 // Fallback layout for unknown configurations
-function FallbackLayout({ busTemplate, seats, selectedSeats, onSeatSelect }: LayoutProps) {
+function FallbackLayout({
+  busTemplate,
+  seats,
+  selectedSeats,
+  recommendedSeatIds,
+  onSeatSelect,
+}: LayoutProps) {
   const { busType, totalSeats, floors } = busTemplate;
 
   // Try to use the most appropriate layout based on bus type
   if (busType === 'SLEEPER') {
     if (totalSeats >= 38) {
-      return <SleeperLayout42 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+      return (
+        <SleeperLayout42
+          busTemplate={busTemplate}
+          seats={seats}
+          selectedSeats={selectedSeats}
+          recommendedSeatIds={recommendedSeatIds}
+          onSeatSelect={onSeatSelect}
+        />
+      );
     }
-    return <SleeperLayout34 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+    return (
+      <SleeperLayout34
+        busTemplate={busTemplate}
+        seats={seats}
+        selectedSeats={selectedSeats}
+        recommendedSeatIds={recommendedSeatIds}
+        onSeatSelect={onSeatSelect}
+      />
+    );
   }
 
   if (busType === 'LIMOUSINE') {
     if (floors === 2) {
-      return <CabinLayout20 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+      return (
+        <CabinLayout20
+          busTemplate={busTemplate}
+          seats={seats}
+          selectedSeats={selectedSeats}
+          recommendedSeatIds={recommendedSeatIds}
+          onSeatSelect={onSeatSelect}
+        />
+      );
     }
     if (totalSeats <= 25) {
-      return <LimousineLayout22 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+      return (
+        <LimousineLayout22
+          busTemplate={busTemplate}
+          seats={seats}
+          selectedSeats={selectedSeats}
+          recommendedSeatIds={recommendedSeatIds}
+          onSeatSelect={onSeatSelect}
+        />
+      );
     }
-    return <LimousineLayout34 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+    return (
+      <LimousineLayout34
+        busTemplate={busTemplate}
+        seats={seats}
+        selectedSeats={selectedSeats}
+        recommendedSeatIds={recommendedSeatIds}
+        onSeatSelect={onSeatSelect}
+      />
+    );
   }
 
   // Default to standard layout
-  return <StandardLayout45 busTemplate={busTemplate} seats={seats} selectedSeats={selectedSeats} onSeatSelect={onSeatSelect} />;
+  return (
+    <StandardLayout45
+      busTemplate={busTemplate}
+      seats={seats}
+      selectedSeats={selectedSeats}
+      recommendedSeatIds={recommendedSeatIds}
+      onSeatSelect={onSeatSelect}
+    />
+  );
 }
 
 export function BusSeatLayout({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: BusSeatLayoutProps) {
   if (!busTemplate) {
@@ -76,11 +132,9 @@ export function BusSeatLayout({
 
   // Determine the layout type
   const layoutType = getLayoutType(busTemplate);
-  
+
   // Get the appropriate layout component
-  const LayoutComponent = layoutType 
-    ? LAYOUT_COMPONENTS[layoutType] 
-    : null;
+  const LayoutComponent = layoutType ? LAYOUT_COMPONENTS[layoutType] : null;
 
   if (LayoutComponent) {
     return (
@@ -88,6 +142,7 @@ export function BusSeatLayout({
         busTemplate={busTemplate}
         seats={seats}
         selectedSeats={selectedSeats}
+        recommendedSeatIds={recommendedSeatIds}
         onSeatSelect={onSeatSelect}
       />
     );
@@ -99,6 +154,7 @@ export function BusSeatLayout({
       busTemplate={busTemplate}
       seats={seats}
       selectedSeats={selectedSeats}
+      recommendedSeatIds={recommendedSeatIds}
       onSeatSelect={onSeatSelect}
     />
   );

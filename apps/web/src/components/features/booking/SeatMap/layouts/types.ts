@@ -4,6 +4,7 @@ export interface LayoutProps {
   busTemplate: BusTemplate;
   seats: SeatDetail[];
   selectedSeats: string[];
+  recommendedSeatIds?: string[];
   onSeatSelect: (seatId: string) => void;
 }
 
@@ -72,19 +73,20 @@ export type BusLayoutType = keyof typeof BUS_LAYOUT_CONFIG;
 
 // Helper to determine layout type from bus template
 export function getLayoutType(busTemplate: BusTemplate): BusLayoutType | null {
-  const { busType, totalSeats, floors } = busTemplate;
-  
-  if (busType === 'SLEEPER') {
+  const { totalSeats, floors } = busTemplate;
+  const busType = String(busTemplate.busType || '').toUpperCase();
+
+  if (busType === 'SLEEPER' || busType === 'SLEEPER_BUS') {
     if (totalSeats === 42 || totalSeats === 40) return 'SLEEPER_42';
     if (totalSeats === 34 || totalSeats === 36) return 'SLEEPER_34';
   }
-  
+
   if (busType === 'LIMOUSINE') {
-    if (totalSeats === 20 && floors === 2) return 'LIMOUSINE_20';
+    if (floors === 2) return 'LIMOUSINE_20';
     if (totalSeats === 22) return 'LIMOUSINE_22';
-    if (totalSeats === 34) return 'LIMOUSINE_34';
+    if (totalSeats === 34 || totalSeats === 36) return 'LIMOUSINE_34';
   }
-  
+
   if (busType === 'VIP') {
     if (totalSeats === 29) return 'VIP_29';
   }
@@ -92,6 +94,6 @@ export function getLayoutType(busTemplate: BusTemplate): BusLayoutType | null {
   if (busType === 'STANDARD') {
     if (totalSeats === 45) return 'STANDARD_45';
   }
-  
+
   return null;
 }

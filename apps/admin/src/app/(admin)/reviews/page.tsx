@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { MessageSquareReply, Star } from 'lucide-react';
+import { MessageSquareReply, RefreshCw, Star } from 'lucide-react';
 import {
   Button,
   Card,
@@ -17,6 +17,8 @@ import {
 } from '@/components/ui';
 import { KpiStrip, type KpiCell } from '@/components/kpi-strip';
 import { ListTabs } from '@/components/list-tabs';
+import { ReviewsAnalyticsPanel } from '@/components/analytics/reviews-analytics';
+import { MAX_REPLY_LENGTH, ReviewReplyEditor } from '@/components/analytics/review-reply-editor';
 import { useAdminSession } from '@/components/session';
 import { ApiError, request, useApi } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -49,9 +51,7 @@ const SORTS: Array<{ label: string; value: string }> = [
   { label: 'Cũ nhất', value: 'oldest' },
 ];
 
-const STAR_LEVELS = [5, 4, 3, 2, 1] as const;
 const PAGE_SIZE = 20;
-const MAX_REPLY_LENGTH = 1000;
 
 function StarRow({ rating }: { rating: number }) {
   return (
@@ -112,6 +112,8 @@ export default function ReviewsPage() {
     [repliedFilter, ratingFilter, term, sort, page]
   );
 
+  const analyticsParams = useMemo(() => ({ sort: 'newest', page: 1, limit: 100 }), []);
+
   const statsApi = useApi<ItemResponse<AdminReviewStats>>(
     ready && session ? '/reviews/manage/stats' : null
   );
@@ -119,10 +121,15 @@ export default function ReviewsPage() {
     ready && session ? '/reviews/manage' : null,
     listParams
   );
+  const analyticsApi = useApi<ListResponse<AdminReview>>(
+    ready && session ? '/reviews/manage' : null,
+    analyticsParams
+  );
 
   const stats = statsApi.data?.data;
   const rows = listApi.data?.data ?? [];
   const pagination = listApi.data?.pagination;
+  const analyticsRows = analyticsApi.data?.data ?? [];
 
   const kpiCells: KpiCell[] = useMemo(() => {
     if (!stats) {
@@ -138,21 +145,21 @@ export default function ReviewsPage() {
         label: 'Điểm trung bình',
         value: stats.totalReviews > 0 ? `${stats.averageRating.toFixed(1)} ★` : '0.0 ★',
       },
-      {
-        label: 'Tổng đánh giá',
-        value: stats.totalReviews.toLocaleString('vi-VN'),
-      },
+      { label: 'Tổng đánh giá', value: stats.totalReviews.toLocaleString('vi-VN') },
       {
         label: 'Chờ phản hồi',
         value: stats.unrepliedCount.toLocaleString('vi-VN'),
         tone: stats.unrepliedCount > 0 ? 'negative' : 'ink',
       },
-      {
-        label: '30 ngày gần nhất',
-        value: stats.last30DaysCount.toLocaleString('vi-VN'),
-      },
+      { label: '30 ngày gần nhất', value: stats.last30DaysCount.toLocaleString('vi-VN') },
     ];
   }, [stats]);
+
+  const handleRefresh = () => {
+    statsApi.reload();
+    listApi.reload();
+    analyticsApi.reload();
+  };
 
   const openReplyBox = (review: AdminReview) => {
     setReplyingId(review.id);
@@ -188,6 +195,7 @@ export default function ReviewsPage() {
       closeReplyBox();
       listApi.reload();
       statsApi.reload();
+      analyticsApi.reload();
     } catch (err) {
       if (err instanceof ApiError) {
         setReplyError(err.failure.message);
@@ -208,9 +216,19 @@ export default function ReviewsPage() {
             ? 'Theo dõi điểm đánh giá, phân bố số sao và phản hồi khách hàng trên toàn hệ thống.'
             : 'Theo dõi trải nghiệm hành khách và phản hồi trực tiếp các đánh giá cho nhà xe của bạn.'
         }
+        action={
+          <Button
+            tone="secondary"
+            size="sm"
+            onClick={handleRefresh}
+            isLoading={listApi.loading || statsApi.loading}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Làm mới
+          </Button>
+        }
       />
 
-      {/* KPI Summary Strip */}
       {statsApi.error ? (
         <Card className="mt-5 px-5 pb-5 pt-1">
           <ErrorState
@@ -222,67 +240,25 @@ export default function ReviewsPage() {
           />
         </Card>
       ) : (
-        <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_320px]">
-          <KpiStrip
-            cells={kpiCells}
-            className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-          />
-
-          {/* Star Distribution Card */}
-          <Card className="px-4 py-3.5">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-small font-semibold text-muted">Phân bố số sao</p>
-              {ratingFilter ? (
-                <button
-                  type="button"
-                  onClick={() => setRatingFilter('')}
-                  className="text-small font-semibold text-accent hover:underline"
-                >
-                  Bỏ lọc
-                </button>
-              ) : null}
-            </div>
-            <div className="space-y-1.5">
-              {STAR_LEVELS.map((star) => {
-                const count =
-                  stats?.distribution?.[String(star) as keyof typeof stats.distribution] ?? 0;
-                const total = stats?.totalReviews ?? 0;
-                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-                const selected = ratingFilter === String(star);
-
-                return (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() =>
-                      setRatingFilter(selected ? '' : String(star))
-                    }
-                    className={`flex w-full items-center gap-2 rounded-control px-1.5 py-0.5 text-left transition-colors ${
-                      selected ? 'bg-active font-semibold' : 'hover:bg-raised'
-                    }`}
-                  >
-                    <span className="flex w-9 shrink-0 items-center gap-1 text-small text-ink tabular">
-                      {star}
-                      <Star className="h-3 w-3 fill-amber-400 text-amber-500" aria-hidden="true" />
-                    </span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-                      <div
-                        className="h-full rounded-full bg-amber-400 transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <span className="w-12 shrink-0 text-right text-small tabular text-muted">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
+        <div className="mt-5">
+          <KpiStrip cells={kpiCells} className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
         </div>
       )}
 
-      {/* Filters & Search */}
+      <ReviewsAnalyticsPanel
+        stats={stats}
+        statsLoading={statsApi.loading}
+        analyticsRows={analyticsRows}
+        analyticsLoading={analyticsApi.loading}
+        analyticsError={analyticsApi.error}
+        analyticsStatus={analyticsApi.status}
+        onRetryAnalytics={analyticsApi.reload}
+        ratingFilter={ratingFilter}
+        onRatingFilterChange={setRatingFilter}
+        repliedFilter={repliedFilter}
+        onRepliedFilterChange={setRepliedFilter}
+      />
+
       <ListTabs
         label="Trạng thái phản hồi"
         tabs={REPLIED_TABS}
@@ -300,22 +276,11 @@ export default function ReviewsPage() {
           <span className="text-small text-muted">
             {pagination ? `${pagination.total} đánh giá` : listApi.loading ? 'Đang tải…' : '—'}
           </span>
-          <SortSelect
-            label="Số sao"
-            value={ratingFilter}
-            options={RATING_OPTIONS}
-            onChange={setRatingFilter}
-          />
-          <SortSelect
-            label="Sắp xếp"
-            value={sort}
-            options={SORTS}
-            onChange={setSort}
-          />
+          <SortSelect label="Số sao" value={ratingFilter} options={RATING_OPTIONS} onChange={setRatingFilter} />
+          <SortSelect label="Sắp xếp" value={sort} options={SORTS} onChange={setSort} />
         </div>
       </Toolbar>
 
-      {/* Reviews List */}
       {listApi.error ? (
         <ErrorState
           message={listApi.error.message}
@@ -345,29 +310,21 @@ export default function ReviewsPage() {
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-ink">
-                          {review.reviewerName}
-                        </span>
+                        <span className="font-semibold text-ink">{review.reviewerName}</span>
                         <StarRow rating={review.rating} />
                         <StatusPill tone={hasReply ? 'positive' : 'warning'}>
                           {hasReply ? 'Đã phản hồi' : 'Chờ phản hồi'}
                         </StatusPill>
+                        {review.status === 'HIDDEN' ? <StatusPill tone="neutral">Đã ẩn</StatusPill> : null}
                       </div>
                       <p className="mt-1 text-small text-muted">
                         Mã vé <span className="font-mono text-ink">{review.bookingCode}</span>
-                        {review.route
-                          ? ` · ${review.route.fromCity} → ${review.route.toCity}`
-                          : ''}
-                        {review.tripDate
-                          ? ` · Khởi hành ${formatDateTime(review.tripDate)}`
-                          : ''}
+                        {review.route ? ` · ${review.route.fromCity} → ${review.route.toCity}` : ''}
+                        {review.tripDate ? ` · Khởi hành ${formatDateTime(review.tripDate)}` : ''}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
-                      <time
-                        dateTime={review.createdAt}
-                        className="text-small tabular text-muted"
-                      >
+                      <time dateTime={review.createdAt} className="text-small tabular text-muted">
                         {formatDateTime(review.createdAt)}
                       </time>
                       {!isEditing ? (
@@ -413,52 +370,17 @@ export default function ReviewsPage() {
                   ) : null}
 
                   {isEditing ? (
-                    <div className="mt-3 rounded-card border border-border bg-raised p-4">
-                      <div className="mb-1.5 flex items-center justify-between">
-                        <label
-                          htmlFor={`reply-${review.id}`}
-                          className="text-small font-semibold text-ink"
-                        >
-                          {hasReply ? 'Chỉnh sửa phản hồi nhà xe' : 'Viết phản hồi tới hành khách'}
-                        </label>
-                        <span className="text-small tabular text-muted">
-                          {replyDraft.length}/{MAX_REPLY_LENGTH}
-                        </span>
-                      </div>
-                      <textarea
-                        id={`reply-${review.id}`}
-                        rows={3}
-                        maxLength={MAX_REPLY_LENGTH}
-                        value={replyDraft}
-                        onChange={(e) => setReplyDraft(e.target.value)}
-                        disabled={replySubmitting}
-                        placeholder="Cảm ơn quý khách đã đồng hành cùng nhà xe..."
-                        className="w-full resize-none rounded-control border border-control bg-sheet px-3 py-2 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
-                      />
-                      {replyError ? (
-                        <p role="alert" className="mt-1.5 text-small font-semibold text-negative">
-                          {replyError}
-                        </p>
-                      ) : null}
-                      <div className="mt-3 flex items-center justify-end gap-2">
-                        <Button
-                          tone="secondary"
-                          size="sm"
-                          onClick={closeReplyBox}
-                          disabled={replySubmitting}
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          tone="primary"
-                          size="sm"
-                          isLoading={replySubmitting}
-                          onClick={() => handleSubmitReply(review.id)}
-                        >
-                          Lưu phản hồi
-                        </Button>
-                      </div>
-                    </div>
+                    <ReviewReplyEditor
+                      reviewId={review.id}
+                      rating={review.rating}
+                      hasReply={hasReply}
+                      value={replyDraft}
+                      error={replyError}
+                      submitting={replySubmitting}
+                      onChange={setReplyDraft}
+                      onCancel={closeReplyBox}
+                      onSubmit={() => void handleSubmitReply(review.id)}
+                    />
                   ) : null}
                 </article>
               );

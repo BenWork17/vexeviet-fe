@@ -1,10 +1,12 @@
 'use client';
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowRight,
   Bus,
   Clock,
+  ExternalLink,
   MapPin,
   Users,
   Wifi,
@@ -13,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
+  ShieldCheck,
   Star,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,6 +28,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar'
 export interface SearchRouteCardProps {
   route: Route;
   onBook?: (routeId: string) => void;
+  searchQueryString?: string;
   className?: string;
 }
 
@@ -89,7 +93,11 @@ function formatTime(time: string): string {
 }
 
 function getSeatStatus(available: number, total: number): { tone: string; label: string } {
-  const percentage = (available / total) * 100;
+  if (available <= 0) {
+    return { tone: 'is-scarce', label: 'Hết chỗ' };
+  }
+  const safeTotal = total > 0 ? total : Math.max(available, 1);
+  const percentage = (available / safeTotal) * 100;
   if (percentage <= 20) {
     return { tone: 'is-scarce', label: 'Sắp hết chỗ' };
   }
@@ -99,10 +107,33 @@ function getSeatStatus(available: number, total: number): { tone: string; label:
   return { tone: 'is-plenty', label: 'Còn nhiều chỗ' };
 }
 
-export function SearchRouteCard({ route, onBook, className }: SearchRouteCardProps) {
+function getCancellationBadgeLabel(cancellationText?: string): string {
+  if (!cancellationText || !cancellationText.trim()) {
+    return 'Hủy miễn phí trước 24h';
+  }
+  const lower = cancellationText.toLowerCase();
+  if (lower.includes('không hoàn') && !lower.includes('24')) {
+    return 'Xem chính sách hủy vé';
+  }
+  if (lower.includes('24')) {
+    return 'Hủy miễn phí trước 24h';
+  }
+  return cancellationText.length <= 36 ? cancellationText : 'Hủy miễn phí trước 24h';
+}
+
+export function SearchRouteCard({
+  route,
+  onBook,
+  searchQueryString,
+  className,
+}: SearchRouteCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
   const detailsId = useId();
+  const cancellationBadge = getCancellationBadgeLabel(route.policies?.cancellation);
+  const detailHref = searchQueryString
+    ? `/routes/${route.id}?${searchQueryString}`
+    : `/routes/${route.id}`;
 
   const seatStatus = getSeatStatus(route.availableSeats, route.totalSeats);
   const operatorName = route.operator?.name ||
@@ -158,6 +189,10 @@ export function SearchRouteCard({ route, onBook, className }: SearchRouteCardPro
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-md border border-primary/25 bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-foreground">
                 {busLabel}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <ShieldCheck size={11} aria-hidden="true" />
+                <span>{cancellationBadge}</span>
               </span>
               {route.name && (
                 <h3 className="m-0 font-sans text-xs font-semibold text-muted-foreground line-clamp-1">
@@ -288,27 +323,40 @@ export function SearchRouteCard({ route, onBook, className }: SearchRouteCardPro
             </span>
           </div>
 
-          <Button
-            type="button"
-            onClick={() => {
-              setIsBooking(true);
-              onBook?.(route.id);
-            }}
-            disabled={isBooking}
-            className="search-book-button inline-flex! h-10! items-center! justify-center! gap-1.5! rounded-xl! bg-primary! px-4! font-bold! text-primary-foreground! shadow-xs hover:bg-primary-deep! lg:w-full!"
-          >
-            {isBooking ? (
-              <span className="search-book-loading">
-                <span className="search-book-spinner" aria-hidden="true" />
-                Đang xử lý...
-              </span>
-            ) : (
-              <>
-                <span>Chọn chỗ</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </>
-            )}
-          </Button>
+          <div className="flex flex-col gap-2 lg:w-full">
+            <Button
+              type="button"
+              onClick={() => {
+                if (route.availableSeats <= 0) return;
+                setIsBooking(true);
+                onBook?.(route.id);
+              }}
+              disabled={isBooking || route.availableSeats <= 0}
+              className="search-book-button inline-flex! h-10! items-center! justify-center! gap-1.5! rounded-xl! bg-primary! px-4! font-bold! text-primary-foreground! shadow-xs hover:bg-primary-deep! disabled:cursor-not-allowed! disabled:opacity-50! lg:w-full!"
+            >
+              {route.availableSeats <= 0 ? (
+                <span>Hết chỗ</span>
+              ) : isBooking ? (
+                <span className="search-book-loading">
+                  <span className="search-book-spinner" aria-hidden="true" />
+                  Đang xử lý...
+                </span>
+              ) : (
+                <>
+                  <span>Chọn chỗ</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </>
+              )}
+            </Button>
+
+            <Link
+              href={detailHref}
+              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary"
+            >
+              <span>Xem ảnh xe &amp; đánh giá</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </div>
 

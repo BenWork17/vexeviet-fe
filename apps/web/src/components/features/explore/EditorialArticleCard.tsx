@@ -12,17 +12,22 @@ import {
   Compass,
   MapPin,
   Orbit,
+  Share2,
   Sparkles,
   Square,
   Sun,
   Ticket,
 } from 'lucide-react';
 import {
-  buildSearchRouteUrl,
-  buildTravelPlannerUrl,
   type ExploreDestination,
   type ScoredExploreDestination,
 } from '@/lib/data/explore-destinations';
+import {
+  buildArticleShareUrl,
+  buildExploreSearchUrl,
+  buildExploreTravelUrl,
+  shareOrCopyUrl,
+} from './hooks/useExploreStorage';
 
 export interface EditorialArticleCardProps {
   destination: ExploreDestination | ScoredExploreDestination;
@@ -31,6 +36,7 @@ export interface EditorialArticleCardProps {
   onToggleSelect?: (destinationId: string) => void;
   onReadArticle?: (destination: ExploreDestination) => void;
   onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onShareArticle?: (destination: ExploreDestination) => void;
   selectedHighlightIds?: string[];
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
   featured?: boolean;
@@ -53,6 +59,7 @@ export function EditorialArticleCard({
   onToggleSelect,
   onReadArticle,
   onOpen3DCamera,
+  onShareArticle,
   selectedHighlightIds = [],
   onToggleHighlight,
   featured = false,
@@ -60,14 +67,33 @@ export function EditorialArticleCard({
 }: EditorialArticleCardProps) {
   const destination = propDestination ?? article!;
   const [imgSrc, setImgSrc] = useState(destination.heroImage);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
     setImgSrc(destination.heroImage);
   }, [destination.heroImage]);
 
   const scored = isScoredDestination(destination) ? destination : null;
-  const searchUrl = buildSearchRouteUrl(destination);
-  const travelUrl = buildTravelPlannerUrl(destination);
+  const searchUrl = buildExploreSearchUrl(destination.province, destination.suggestedOrigin);
+  const travelUrl = buildExploreTravelUrl(destination.province, destination.suggestedOrigin);
+
+  const handleShare = async () => {
+    if (onShareArticle) {
+      onShareArticle(destination);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+      return;
+    }
+    const status = await shareOrCopyUrl({
+      title: destination.title,
+      text: destination.standfirst || destination.subtitle,
+      url: buildArticleShareUrl(destination),
+    });
+    if (status !== 'failed') {
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+    }
+  };
 
   const selectedActivitiesInThisCard = destination.highlights.filter((h) =>
     selectedHighlightIds.includes(h.id),
@@ -311,6 +337,20 @@ export function EditorialArticleCard({
                 <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Ghim</span>
               </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label={`Chia sẻ bài viết ${destination.displayLocation}`}
+            title="Chia sẻ liên kết bài viết"
+            className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-border-strong bg-card px-2.5 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-primary"
+          >
+            {copiedShare ? (
+              <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             )}
           </button>
         </div>

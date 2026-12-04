@@ -1,13 +1,18 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
+export type DepartureTimeSlotId = 'early-morning' | 'morning' | 'afternoon' | 'evening';
+
 export interface SearchFilters {
   minPrice?: number;
   maxPrice?: number;
   busTypes?: string[];
+  departureTimeSlots?: DepartureTimeSlotId[];
   departureTimeRange?: {
     start: string;
     end: string;
   };
+  operators?: string[];
+  minRating?: number;
   amenities?: string[];
 }
 
@@ -19,10 +24,13 @@ export interface SearchState {
 
 const initialState: SearchState = {
   filters: {
-    minPrice: 0,
-    maxPrice: 10000000,
+    minPrice: undefined,
+    maxPrice: undefined,
     busTypes: [],
+    departureTimeSlots: [],
     departureTimeRange: undefined,
+    operators: [],
+    minRating: undefined,
     amenities: [],
   },
   sortBy: 'price',
@@ -43,7 +51,16 @@ export const searchSlice = createSlice({
       state.sortOrder = action.payload;
     },
     resetFilters: (state) => {
-      state.filters = initialState.filters;
+      state.filters = {
+        minPrice: undefined,
+        maxPrice: undefined,
+        busTypes: [],
+        departureTimeSlots: [],
+        departureTimeRange: undefined,
+        operators: [],
+        minRating: undefined,
+        amenities: [],
+      };
     },
   },
 });

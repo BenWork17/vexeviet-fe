@@ -7,6 +7,7 @@ import type { SeatDetail } from '@vexeviet/types';
 interface SeatButtonProps {
   seat: SeatDetail | undefined;
   isSelected: boolean;
+  isRecommended?: boolean;
   onSelect: (seatId: string) => void;
   variant?: 'sleeper' | 'cabin' | 'seat' | 'vip';
   size?: 'sm' | 'md' | 'lg';
@@ -29,6 +30,7 @@ const stateLabels = {
 export function SeatButton({
   seat,
   isSelected,
+  isRecommended = false,
   onSelect,
   variant = 'seat',
   size = 'md',
@@ -42,6 +44,7 @@ export function SeatButton({
   const isBooked = seat.status !== 'AVAILABLE' && seat.status !== 'HELD';
   const isHeld = seat.status === 'HELD';
   const isAvailable = seat.status === 'AVAILABLE' && seat.isSelectable;
+  const showRecommended = isRecommended && isAvailable && !isSelected;
 
   let state: keyof typeof stateLabels = 'available';
   if (isSelected) state = 'selected';
@@ -53,19 +56,26 @@ export function SeatButton({
   return (
     <button
       type="button"
-      onClick={() => isAvailable && onSelect(seat.id)}
+      data-recommended={showRecommended ? 'true' : undefined}
+      onClick={() => (isAvailable || isSelected) && onSelect(seat.id)}
       disabled={!isAvailable && !isSelected}
       aria-pressed={isSelected}
-      aria-label={`${seat.seatLabel}, ${stateLabels[state]}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
+      aria-label={`${seat.seatLabel}, ${stateLabels[state]}${showRecommended ? ', gợi ý phù hợp' : ''}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
       className={cn(
         'booking-seat',
         sizeClasses[size],
         isPremium && 'booking-seat--vip',
+        showRecommended && 'is-recommended',
         state === 'selected' && 'is-selected',
         state === 'booked' && 'is-booked',
         state === 'held' && 'is-held'
       )}
     >
+      {showRecommended ? (
+        <span className="booking-seat-rec-star" aria-hidden="true">
+          ★
+        </span>
+      ) : null}
       <span className="booking-seat-label">{seat.seatLabel}</span>
       {showPrice ? (
         <span className="booking-seat-price">{(seat.finalPrice / 1000).toFixed(0)}k</span>

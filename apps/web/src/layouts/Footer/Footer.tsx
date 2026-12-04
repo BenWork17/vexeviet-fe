@@ -27,14 +27,16 @@ export function Footer() {
             <ul className="site-footer-links">
               <li><Link href="/search">Tìm chuyến xe</Link></li>
               <li><Link href="/travel">Bản đồ du lịch</Link></li>
+              <li><Link href="/explore">Khám phá Việt Nam</Link></li>
             </ul>
           </div>
 
           <div>
             <h2 className="site-footer-title">Hỗ trợ</h2>
             <ul className="site-footer-links">
-              <li><a href="mailto:hello@vexeviet.vn">Liên hệ</a></li>
-              <li><Link href="/search">Tra cứu chuyến</Link></li>
+              <li><Link href="/booking/lookup">Tra cứu đơn hàng &amp; vé xe</Link></li>
+              <li><a href="tel:19006868">Hotline 24/7: 1900 6868</a></li>
+              <li><a href="mailto:hello@vexeviet.vn">Email: hello@vexeviet.vn</a></li>
             </ul>
           </div>
         </div>

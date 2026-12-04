@@ -3,6 +3,7 @@ export {
   type EditorialMastheadProps,
   type RegionFilterValue,
   type CategoryFilterValue,
+  type ExploreSortValue,
 } from './EditorialMasthead';
 
 export {

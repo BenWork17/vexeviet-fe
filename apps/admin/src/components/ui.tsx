@@ -44,7 +44,7 @@ export function PageHeader({
         {description ? <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted">{description}</p> : null}
         {meta ? <p className="mt-1 text-[13px] text-muted">{meta}</p> : null}
       </div>
-      {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+      {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
     </div>
   );
 }
@@ -62,7 +62,7 @@ export function Button({
   'aria-label': ariaLabel,
 }: {
   children: React.ReactNode;
-  tone?: 'primary' | 'secondary';
+  tone?: 'primary' | 'secondary' | 'danger';
   size?: 'md' | 'sm';
   className?: string;
   onClick?: () => void;
@@ -89,7 +89,9 @@ export function Button({
           ? 'cursor-not-allowed border border-control bg-raised text-muted'
           : tone === 'primary'
             ? 'bg-ink text-white hover:bg-[#292524]'
-            : 'border border-control bg-sheet text-ink hover:bg-active',
+            : tone === 'danger'
+              ? 'bg-negative text-white hover:bg-[#991b1b]'
+              : 'border border-control bg-sheet text-ink hover:bg-active',
         className
       )}
     >
@@ -117,7 +119,7 @@ export function Button({
 export const DEFERRED_TITLE = 'Chưa nối ở bước này';
 
 export function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <section className={clsx('rounded-card border border-border bg-sheet', className)}>{children}</section>;
+  return <section className={clsx('min-w-0 rounded-card border border-border bg-sheet', className)}>{children}</section>;
 }
 
 export function Toolbar({ children }: { children: React.ReactNode }) {
@@ -157,7 +159,7 @@ export function SearchField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         disabled={disabled}
-        className="h-8 w-full rounded-control border border-control bg-sheet pl-8 pr-3 text-[13px] text-ink transition-colors duration-[120ms] placeholder:text-muted focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+        className="h-8 w-full rounded-control border border-control bg-sheet pl-8 pr-3 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
       />
     </label>
   );
@@ -185,7 +187,7 @@ export function SortSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
-        className="h-8 rounded-control border border-control bg-sheet pl-2 pr-7 text-[13px] text-ink transition-colors duration-[120ms] focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+        className="h-8 rounded-control border border-control bg-sheet pl-2 pr-7 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

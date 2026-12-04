@@ -2,12 +2,19 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
+import { AlertCircle, ArrowRight, RefreshCw } from 'lucide-react'
 import { usePopularRoutes } from '@/lib/hooks/useRoutes'
+import { getErrorMessage } from '@/lib/api/client'
 import { PopularRouteCard } from './PopularRouteCard'
 
 export function PopularRoutesSection() {
-  const { data: popularRoutesData, isLoading } = usePopularRoutes()
+  const {
+    data: popularRoutesData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = usePopularRoutes()
   const displayedRoutes = useMemo(() => popularRoutesData?.slice(0, 8) || [], [popularRoutesData])
 
   return (
@@ -28,7 +35,7 @@ export function PopularRoutesSection() {
           </div>
           {displayedRoutes.length > 0 && (
             <Link
-              href="/routes"
+              href="/search"
               className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-primary/25 bg-card px-4 py-2.5 text-sm font-bold text-primary transition-colors hover:border-primary hover:bg-accent"
             >
               Xem tất cả tuyến
@@ -81,6 +88,27 @@ export function PopularRoutesSection() {
                 </div>
               ))}
             </>
+          ) : isError ? (
+            <div
+              role="alert"
+              className="col-span-full flex flex-col items-center rounded-xl border border-error/25 bg-card px-6 py-10 text-center shadow-xs"
+            >
+              <AlertCircle className="mb-3 h-7 w-7 text-error-ink" aria-hidden="true" />
+              <h3 className="text-base font-bold text-foreground">
+                Không thể tải danh sách tuyến phổ biến
+              </h3>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                {getErrorMessage(error)}
+              </p>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-sm font-bold text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-primary"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Thử tải lại
+              </button>
+            </div>
           ) : displayedRoutes.length > 0 ? (
             displayedRoutes.map((route, index) => <PopularRouteCard key={route.id} route={route} index={index} />)
           ) : (

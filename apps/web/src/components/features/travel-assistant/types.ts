@@ -13,14 +13,19 @@ import type {
 export const MAX_TRIP_DAYS = 5;
 export const DAY_TIME_LIMIT_HOURS = 12;
 export const DEFAULT_CITY_SPEED_KMH = 24;
+
+/**
+ * Real hex values so MapLibre GL WebGL paint properties (`line-color`) and
+ * HTML markers render vivid multi-day routes without CSS variable failure.
+ */
 export const DAY_ROUTE_COLORS = [
-  'var(--color-primary)',
-  'var(--color-info-ink)',
-  'var(--color-warning-ink)',
-  'var(--color-success-ink)',
-  'var(--color-primary-deep)',
+  '#F97316', // Ngày 1 — Cam VeXeViet
+  '#0284C7', // Ngày 2 — Xanh biển
+  '#059669', // Ngày 3 — Xanh ngọc lục bảo
+  '#7C3AED', // Ngày 4 — Tím cố đô
+  '#E11D48', // Ngày 5 — Hồng san hô
 ];
-export const DEFAULT_DAY_ROUTE_COLOR = 'var(--color-primary)';
+export const DEFAULT_DAY_ROUTE_COLOR = '#F97316';
 export const PLACEHOLDER_TONE = 'FEF3C7';
 export const PLACEHOLDER_INK = '92400E';
 
@@ -36,6 +41,7 @@ export type TransportKind = 'route' | 'fallback';
 export type OSRMProfile = 'driving' | 'walking' | 'cycling';
 export type AnalysisState = 'idle' | 'loading' | 'complete';
 export type RouteSimulationStatus = 'idle' | 'playing' | 'paused';
+export type PlannerTab = 'discover' | 'itinerary' | 'ai';
 
 export type DayPlan = {
   day: number;
@@ -109,6 +115,11 @@ export type OSRMRouteResult = {
 
 export type CityGuide = {
   center: string;
+  provinceName?: string;
+  tagline?: string;
+  bestSeason?: string;
+  avgTemp?: string;
+  accentColor?: string;
   startPoint: StartPoint;
   places: TravelPlace[];
   localTransport: Array<{ label: string; price: number; note: string }>;
@@ -144,6 +155,7 @@ export interface TripPlannerProps {
   destination: string;
   departureDate?: string | null;
   routes: Route[];
+  hasSearched?: boolean;
   controls?: ReactNode;
   className?: string;
 }

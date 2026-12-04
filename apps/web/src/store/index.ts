@@ -2,6 +2,7 @@ import { configureStore, createListenerMiddleware, isAnyOf } from '@reduxjs/tool
 import searchReducer from './slices/searchSlice';
 import bookingReducer, {
   clearBookingContext,
+  clearPromoInfo,
   hydrateBooking,
   initBooking,
   resetBooking,
@@ -9,11 +10,15 @@ import bookingReducer, {
   saveBookingContext,
   setBookingId,
   setDropoffPoint,
+  setNotes,
   setPassengerCount,
   setPickupPoint,
+  setPromoInfo,
+  setRouteStopPoints,
   setSeats,
   setStep,
   setTotalPrice,
+  setVatInvoice,
   toggleSeat,
 } from './slices/bookingSlice';
 
@@ -30,7 +35,12 @@ bookingPersistenceMiddleware.startListening({
     setStep,
     setBookingId,
     setPickupPoint,
-    setDropoffPoint
+    setDropoffPoint,
+    setRouteStopPoints,
+    setPromoInfo,
+    clearPromoInfo,
+    setNotes,
+    setVatInvoice
   ),
   effect: (_action, listenerApi) => {
     const state = listenerApi.getState() as { booking: ReturnType<typeof bookingReducer> };

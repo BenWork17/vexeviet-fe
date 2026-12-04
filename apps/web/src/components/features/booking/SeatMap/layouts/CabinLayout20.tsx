@@ -16,10 +16,12 @@ import type { SeatDetail } from '@vexeviet/types';
 function CabinButton({
   seat,
   isSelected,
+  isRecommended = false,
   onSelect,
 }: {
   seat: SeatDetail | undefined;
   isSelected: boolean;
+  isRecommended?: boolean;
   onSelect: (seatId: string) => void;
 }) {
   if (!seat) {
@@ -29,6 +31,7 @@ function CabinButton({
   const isBooked = seat.status !== 'AVAILABLE' && seat.status !== 'HELD';
   const isHeld = seat.status === 'HELD';
   const isAvailable = seat.status === 'AVAILABLE' && seat.isSelectable;
+  const showRecommended = isRecommended && isAvailable && !isSelected;
 
   let stateLabel = 'còn trống';
   if (isSelected) stateLabel = 'đang chọn';
@@ -38,17 +41,24 @@ function CabinButton({
   return (
     <button
       type="button"
-      onClick={() => isAvailable && onSelect(seat.id)}
+      data-recommended={showRecommended ? 'true' : undefined}
+      onClick={() => (isAvailable || isSelected) && onSelect(seat.id)}
       disabled={!isAvailable && !isSelected}
       aria-pressed={isSelected}
-      aria-label={`Cabin ${seat.seatLabel}, ${stateLabel}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
+      aria-label={`Cabin ${seat.seatLabel}, ${stateLabel}${showRecommended ? ', gợi ý phù hợp' : ''}, ${seat.finalPrice.toLocaleString('vi-VN')} đồng`}
       className={cn(
         'booking-seat booking-seat--lg booking-seat--vip',
+        showRecommended && 'is-recommended',
         isSelected && 'is-selected',
         isBooked && 'is-booked',
         isHeld && 'is-held'
       )}
     >
+      {showRecommended ? (
+        <span className="booking-seat-rec-star" aria-hidden="true">
+          ★
+        </span>
+      ) : null}
       <span className="booking-seat-label">{seat.seatLabel}</span>
       <span className="booking-seat-price">{(seat.finalPrice / 1000).toFixed(0)}k</span>
       <span className="booking-seat-note">{isHeld ? 'Đang giữ' : 'Cabin'}</span>
@@ -60,6 +70,7 @@ export function CabinLayout20({
   busTemplate,
   seats,
   selectedSeats,
+  recommendedSeatIds = [],
   onSeatSelect,
 }: LayoutProps) {
   const floors = busTemplate.floors || 2;
@@ -104,12 +115,14 @@ export function CabinLayout20({
 
                   const seat = getSeatAtPosition(floorNumber, row, col);
                   const isSelected = seat ? selectedSeats.includes(seat.id) : false;
+                  const isRecommended = seat ? recommendedSeatIds.includes(seat.id) : false;
 
                   return (
                     <div key={`${floorNumber}-${row}-${col}`}>
                       <CabinButton
                         seat={seat}
                         isSelected={isSelected}
+                        isRecommended={isRecommended}
                         onSelect={onSeatSelect}
                       />
                     </div>

@@ -24,8 +24,8 @@ import { UserAvatar } from '@/components/ui/UserAvatar'
 import { ThemeSwitcher } from '@/components/theme'
 import { VietnamFlagIcon } from '@/components/brand'
 import { usePathname, useRouter } from 'next/navigation'
-import { HEADER_COPY, type Currency, type Locale } from './header.i18n'
-import { HeaderHotlinePopover, HeaderLocalePopover } from './HeaderPopovers'
+import { HEADER_COPY } from './header.i18n'
+import { HeaderHotlinePopover } from './HeaderPopovers'
 import { MobileNavDrawer } from './MobileNavDrawer'
 
 export function Header() {
@@ -34,9 +34,7 @@ export function Header() {
   const prefersReducedMotion = useReducedMotion()
   const [isPendingNavigation, startNavigation] = useTransition()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [openPopover, setOpenPopover] = useState<'hotline' | 'lang' | null>(null)
-  const [locale, setLocale] = useState<Locale>('vi')
-  const [currency, setCurrency] = useState<Currency>('VND')
+  const [isHotlineOpen, setIsHotlineOpen] = useState(false)
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null)
   const [isScrolled, setIsScrolled] = useState(false)
 
@@ -45,24 +43,8 @@ export function Header() {
   const { user, logout, isLoggingOut } = useAuth()
   const { unreadCount } = useSmartNotifications()
 
-  const t = HEADER_COPY[locale]
+  const t = HEADER_COPY.vi
   const showUtilityStrip = pathname !== '/travel'
-
-  useEffect(() => {
-    try {
-      const savedLang = window.localStorage.getItem('vexeviet_lang')
-      const savedCurr = window.localStorage.getItem('vexeviet_currency')
-      if (savedLang === 'vi' || savedLang === 'en') {
-        setLocale(savedLang)
-        document.documentElement.lang = savedLang
-      }
-      if (savedCurr === 'VND' || savedCurr === 'USD') {
-        setCurrency(savedCurr)
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [])
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 40)
@@ -73,11 +55,11 @@ export function Header() {
 
   useEffect(() => {
     setIsMenuOpen(false)
-    setOpenPopover(null)
+    setIsHotlineOpen(false)
   }, [pathname])
 
   useEffect(() => {
-    if (!isMenuOpen && !openPopover) return
+    if (!isMenuOpen && !isHotlineOpen) return
 
     const previousOverflow = document.body.style.overflow
     if (isMenuOpen) {
@@ -86,7 +68,7 @@ export function Header() {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpenPopover(null)
+        setIsHotlineOpen(false)
         if (isMenuOpen) {
           setIsMenuOpen(false)
           menuButtonRef.current?.focus()
@@ -97,7 +79,7 @@ export function Header() {
     const handlePointerDown = (event: MouseEvent) => {
       if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
         setIsMenuOpen(false)
-        setOpenPopover(null)
+        setIsHotlineOpen(false)
       }
     }
 
@@ -108,26 +90,7 @@ export function Header() {
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('mousedown', handlePointerDown)
     }
-  }, [isMenuOpen, openPopover])
-
-  const handleSelectLocale = (nextLocale: Locale) => {
-    setLocale(nextLocale)
-    document.documentElement.lang = nextLocale
-    try {
-      window.localStorage.setItem('vexeviet_lang', nextLocale)
-    } catch {
-      // ignore
-    }
-  }
-
-  const handleSelectCurrency = (nextCurrency: Currency) => {
-    setCurrency(nextCurrency)
-    try {
-      window.localStorage.setItem('vexeviet_currency', nextCurrency)
-    } catch {
-      // ignore
-    }
-  }
+  }, [isMenuOpen, isHotlineOpen])
 
   const handleCopyNumber = (phone: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -261,7 +224,7 @@ export function Header() {
                       <motion.span
                         layoutId="header-active-nav"
                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 -z-0 rounded-lg border border-primary/20 bg-card shadow-2xs"
+                        className="absolute inset-0 z-0 rounded-lg border border-primary/20 bg-card shadow-2xs"
                       />
                     )}
                     <Icon size={15} className="relative z-10 shrink-0" aria-hidden="true" />
@@ -279,24 +242,10 @@ export function Header() {
             <div className="site-actions shrink-0 gap-2!">
               <HeaderHotlinePopover
                 t={t}
-                isOpen={openPopover === 'hotline'}
-                onToggle={() => setOpenPopover((prev) => (prev === 'hotline' ? null : 'hotline'))}
+                isOpen={isHotlineOpen}
+                onToggle={() => setIsHotlineOpen((prev) => !prev)}
                 copiedPhone={copiedPhone}
                 onCopyPhone={handleCopyNumber}
-                popoverMotion={popoverMotion}
-              />
-
-              <HeaderLocalePopover
-                t={t}
-                locale={locale}
-                currency={currency}
-                isOpen={openPopover === 'lang'}
-                onToggle={() => setOpenPopover((prev) => (prev === 'lang' ? null : 'lang'))}
-                onSelectLocale={(code) => {
-                  handleSelectLocale(code)
-                  setOpenPopover(null)
-                }}
-                onSelectCurrency={handleSelectCurrency}
                 popoverMotion={popoverMotion}
               />
 
@@ -325,7 +274,7 @@ export function Header() {
                   <Link
                     href="/profile"
                     className="site-account-link inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1.5 text-xs font-bold transition-colors hover:border-primary/50 hover:bg-accent/60"
-                    aria-current={isCurrentPath('/profile') ? 'page' : undefined}
+                    aria-current={pathname === '/profile' ? 'page' : undefined}
                   >
                     <UserAvatar
                       src={user.avatarUrl}
@@ -393,10 +342,9 @@ export function Header() {
           {isMenuOpen && (
             <MobileNavDrawer
               t={t}
-              locale={locale}
-              onSelectLocale={handleSelectLocale}
               isCurrentPath={isCurrentPath}
               isAuthenticated={Boolean(user)}
+              unreadCount={unreadCount}
               isLoggingOut={isLoggingOut}
               isPendingNavigation={isPendingNavigation}
               onLogout={() => logout()}

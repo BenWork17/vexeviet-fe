@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { clsx } from 'clsx';
 
 export function ListTabs<T extends string>({
@@ -18,19 +19,24 @@ export function ListTabs<T extends string>({
   disabled?: boolean;
   disabledTitle?: string;
 }) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+
   return (
     <div
       role="tablist"
       aria-label={label}
       aria-disabled={disabled || undefined}
       title={disabled ? disabledTitle : undefined}
-      className="mt-5 flex gap-6 overflow-x-auto border-b border-border"
+      className="mt-5 flex gap-6 overflow-x-auto border-b border-border px-0.5 pt-1"
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const active = tab.id === value;
         return (
           <button
             key={tab.id}
+            ref={(node) => {
+              refs.current[index] = node;
+            }}
             role="tab"
             type="button"
             aria-selected={active}
@@ -39,15 +45,21 @@ export function ListTabs<T extends string>({
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => {
               if (disabled) return;
-              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+              let nextIdx: number | null = null;
+              if (event.key === 'ArrowRight') nextIdx = (index + 1) % tabs.length;
+              else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + tabs.length) % tabs.length;
+              else if (event.key === 'Home') nextIdx = 0;
+              else if (event.key === 'End') nextIdx = tabs.length - 1;
+              if (nextIdx === null) return;
               event.preventDefault();
-              const index = tabs.findIndex((item) => item.id === value);
-              const delta = event.key === 'ArrowRight' ? 1 : -1;
-              const next = tabs[(index + delta + tabs.length) % tabs.length];
-              if (next) onChange(next.id);
+              const next = tabs[nextIdx];
+              if (next) {
+                onChange(next.id);
+                refs.current[nextIdx]?.focus();
+              }
             }}
             className={clsx(
-              'relative -mb-px whitespace-nowrap pb-2.5 text-[13px] transition-colors duration-[120ms]',
+              'relative -mb-px whitespace-nowrap pb-2.5 text-[13px] transition-colors duration-[120ms] focus-visible:outline-offset-0',
               disabled
                 ? 'cursor-not-allowed text-control'
                 : active

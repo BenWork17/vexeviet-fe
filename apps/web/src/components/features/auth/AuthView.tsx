@@ -101,9 +101,11 @@ export function AuthView() {
 
   const onRegisterSubmit = async (data: RegisterFormValues) => {
     try {
+      const normalizedPhone = data.phone?.replace(/\s+/g, '').trim();
       await register({
         method: 'email',
         email: data.email,
+        ...(normalizedPhone ? { phone: normalizedPhone } : {}),
         password: data.password,
         firstName: data.firstName,
         lastName: data.lastName,

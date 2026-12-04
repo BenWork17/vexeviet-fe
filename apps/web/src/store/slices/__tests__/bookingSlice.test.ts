@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import bookingReducer, {
   clearHoldInfo,
+  clearPromoInfo,
   hydrateBooking,
   initBooking,
   initialBookingState,
   resetBooking,
   setDropoffPoint,
   setHoldInfo,
+  setNotes,
   setPickupPoint,
+  setPromoInfo,
+  setRouteStopPoints,
   setStep,
+  setVatInvoice,
   toggleSeat,
   type BookingWizardRoute,
 } from '../bookingSlice';
@@ -99,6 +104,43 @@ describe('bookingSlice pure state transitions', () => {
 
     expect(bookingReducer(hydrated, resetBooking())).toEqual(initialBookingState);
   });
+
+  it('manages Phase 1 promo voucher, notes, VAT toggle, and hydrated stop points cleanly', () => {
+    let state = bookingReducer(
+      initialBookingState,
+      initBooking({
+        ...SAMPLE_ROUTE,
+        pickupPoints: [],
+        dropoffPoints: [],
+      })
+    );
+    expect(state.pickupPointId).toBeUndefined();
+
+    state = bookingReducer(
+      state,
+      setRouteStopPoints({
+        pickupPoints: [{ id: 'p-live-1', location: 'Văn phòng Đà Nẵng', time: '07:45' }],
+        dropoffPoints: [{ id: 'd-live-1', location: 'Bến xe Huế', time: '10:15' }],
+      })
+    );
+    expect(state.pickupPointId).toBe('p-live-1');
+    expect(state.dropoffPointId).toBe('d-live-1');
+
+    state = bookingReducer(state, setPromoInfo({ promoCode: 'CHAOBAN', discount: 30000 }));
+    expect(state.promoCode).toBe('CHAOBAN');
+    expect(state.discount).toBe(30000);
+
+    state = bookingReducer(state, setNotes('Có 1 vali lớn'));
+    state = bookingReducer(state, setVatInvoice(true));
+    expect(state.notes).toBe('Có 1 vali lớn');
+    expect(state.vatInvoice).toBe(true);
+
+    state = bookingReducer(state, clearPromoInfo());
+    expect(state.promoCode).toBeUndefined();
+    expect(state.discount).toBe(0);
+
+    expect(bookingReducer(state, resetBooking())).toEqual(initialBookingState);
+  });
 });
 
 describe('searchSlice client filter state', () => {
@@ -113,7 +155,7 @@ describe('searchSlice client filter state', () => {
     expect(state.sortOrder).toBe('desc');
 
     state = searchReducer(state, resetFilters());
-    expect(state.filters.minPrice).toBe(0);
+    expect(state.filters.minPrice).toBeUndefined();
     expect(state.filters.busTypes).toEqual([]);
   });
 });

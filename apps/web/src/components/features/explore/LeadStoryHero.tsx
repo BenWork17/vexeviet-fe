@@ -12,18 +12,23 @@ import {
   Compass,
   MapPin,
   Orbit,
+  Share2,
   Sparkles,
   Square,
   Sun,
   Ticket,
 } from 'lucide-react';
 import {
-  buildSearchRouteUrl,
-  buildTravelPlannerUrl,
   getLeadDestination,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
 import { Destination3DCameraModal } from './Destination3DCameraModal';
+import {
+  buildArticleShareUrl,
+  buildExploreSearchUrl,
+  buildExploreTravelUrl,
+  shareOrCopyUrl,
+} from './hooks/useExploreStorage';
 
 export interface LeadStoryHeroProps {
   destination?: ExploreDestination;
@@ -32,6 +37,7 @@ export interface LeadStoryHeroProps {
   onToggleSelect?: (destinationId: string) => void;
   onReadArticle?: (destination: ExploreDestination) => void;
   onOpen3DCamera?: (destination: ExploreDestination) => void;
+  onShareArticle?: (destination: ExploreDestination) => void;
   selectedHighlightIds?: string[];
   onToggleHighlight?: (highlightId: string, destinationId?: string) => void;
   aiMatchPercentage?: number;
@@ -48,6 +54,7 @@ export function LeadStoryHero({
   onToggleSelect,
   onReadArticle,
   onOpen3DCamera,
+  onShareArticle,
   selectedHighlightIds = [],
   onToggleHighlight,
   aiMatchPercentage,
@@ -56,10 +63,12 @@ export function LeadStoryHero({
   const lead = destination ?? article ?? getLeadDestination();
   const [imgSrc, setImgSrc] = useState(lead.heroImage);
   const [fallback3DOpen, setFallback3DOpen] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   // Sync image if lead destination changes
   React.useEffect(() => {
     setImgSrc(lead.heroImage);
+    setCopiedShare(false);
   }, [lead.heroImage]);
 
   const handleOpen3D = () => {
@@ -70,8 +79,26 @@ export function LeadStoryHero({
     }
   };
 
-  const searchUrl = buildSearchRouteUrl(lead);
-  const travelUrl = buildTravelPlannerUrl(lead);
+  const handleShare = async () => {
+    if (onShareArticle) {
+      onShareArticle(lead);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+      return;
+    }
+    const status = await shareOrCopyUrl({
+      title: lead.title,
+      text: lead.standfirst || lead.subtitle,
+      url: buildArticleShareUrl(lead),
+    });
+    if (status !== 'failed') {
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+    }
+  };
+
+  const searchUrl = buildExploreSearchUrl(lead.province, lead.suggestedOrigin);
+  const travelUrl = buildExploreTravelUrl(lead.province, lead.suggestedOrigin);
 
   return (
     <section
@@ -338,6 +365,26 @@ export function LeadStoryHero({
                   <>
                     <Bookmark className="h-4 w-4 text-primary" aria-hidden="true" />
                     <span>Ghim hành trình</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label={`Chia sẻ bài viết ${lead.displayLocation}`}
+                title="Chia sẻ liên kết bài viết"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-card px-3.5 py-2.5 text-sm font-bold text-foreground transition-colors hover:border-primary hover:bg-accent/60"
+              >
+                {copiedShare ? (
+                  <>
+                    <Check className="h-4 w-4 text-success-ink" aria-hidden="true" />
+                    <span>Đã chép</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">Chia sẻ</span>
                   </>
                 )}
               </button>

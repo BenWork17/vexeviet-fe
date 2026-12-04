@@ -40,7 +40,7 @@ export default function DemoSetupPage() {
     dispatch(setStep('payment'));
 
     console.log('Mock booking data initialized');
-  }, [dispatch]);
+  }, [dispatch, router]);
 
   const handleGoToPayment = () => {
     router.push('/booking/payment');
@@ -84,6 +84,7 @@ export default function DemoSetupPage() {
 
         <div className="space-y-3">
           <button
+            type="button"
             onClick={handleGoToPayment}
             className="w-full rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-deep motion-reduce:transition-none"
           >
@@ -91,6 +92,7 @@ export default function DemoSetupPage() {
           </button>
 
           <button
+            type="button"
             onClick={handleGoToSearch}
             className="w-full rounded-md border border-input px-6 py-3 font-semibold text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
           >

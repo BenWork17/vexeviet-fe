@@ -1,10 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
+import Link from 'next/link';
 import { PaymentMethod } from '@/types/payment';
 import { cn } from '@/lib/utils';
-import { Lock } from 'lucide-react';
+import { CreditCard, Edit3, Lock, QrCode, Smartphone } from 'lucide-react';
 import { CountdownTimer } from '../CountdownTimer';
+import {
+  formatBusTypeLabel,
+  formatCurrencyVnd,
+  formatTicketDateTime,
+} from '../Ticket/ticket-utils';
 
 export interface PaymentFormProps {
   bookingId: string;
@@ -18,6 +24,12 @@ export interface PaymentFormProps {
   };
   passengerCount: number;
   amount: number;
+  subtotal?: number;
+  promoCode?: string;
+  discount?: number;
+  pickupSummary?: string;
+  dropoffSummary?: string;
+  canChangeStopPoints?: boolean;
   onMethodSelect: (method: PaymentMethod) => void;
   isProcessing?: boolean;
 }
@@ -26,52 +38,69 @@ interface PaymentMethodOption {
   id: PaymentMethod;
   name: string;
   description: string;
-  badge: string;
+  tag?: string;
+  isSandbox?: boolean;
+  icon: 'vietqr' | 'vnpay' | 'wallet';
 }
 
-const paymentMethods: PaymentMethodOption[] = [
-  {
-    id: 'VNPAY',
-    name: 'VNPAY',
-    description: 'Thanh toán qua cổng VNPAY',
-    badge: 'VP',
-  },
-  {
-    id: 'MOMO',
-    name: 'Momo',
-    description: 'Ví điện tử Momo',
-    badge: 'Mo',
-  },
-  {
-    id: 'ZALOPAY',
-    name: 'ZaloPay',
-    description: 'Ví điện tử ZaloPay',
-    badge: 'Za',
-  },
+const ENABLE_WALLET_DEMO = process.env.NEXT_PUBLIC_ENABLE_WALLET_DEMO === 'true';
+
+const CORE_PAYMENT_METHODS: PaymentMethodOption[] = [
   {
     id: 'BANK_TRANSFER',
-    name: 'Chuyển khoản ngân hàng',
-    description: 'Thanh toán qua tài khoản ngân hàng',
-    badge: 'NH',
+    name: 'VietQR 24/7 (Chuyển khoản nhanh)',
+    description: 'Quét mã QR bằng mọi app ngân hàng Việt Nam — tự động xác nhận tức thì',
+    tag: 'Khuyên dùng',
+    icon: 'vietqr',
+  },
+  {
+    id: 'VNPAY',
+    name: 'Cổng thanh toán VNPAY',
+    description: 'Thẻ ATM nội địa, thẻ quốc tế Visa/Mastercard và VNPAY-QR',
+    tag: 'An toàn',
+    icon: 'vnpay',
   },
 ];
 
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-  }).format(amount);
-}
+const DEMO_WALLET_METHODS: PaymentMethodOption[] = [
+  {
+    id: 'MOMO',
+    name: 'Ví điện tử MoMo',
+    description: 'Chế độ thử nghiệm Sandbox (đang chờ đối tác cấp phép chính thức)',
+    tag: 'Sandbox',
+    isSandbox: true,
+    icon: 'wallet',
+  },
+  {
+    id: 'ZALOPAY',
+    name: 'Ví điện tử ZaloPay',
+    description: 'Chế độ thử nghiệm Sandbox (đang chờ đối tác cấp phép chính thức)',
+    tag: 'Sandbox',
+    isSandbox: true,
+    icon: 'wallet',
+  },
+];
 
-function formatDateTime(dateTime: string): string {
-  return new Date(dateTime).toLocaleString('vi-VN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function MethodBadge({ icon }: { icon: PaymentMethodOption['icon'] }) {
+  if (icon === 'vietqr') {
+    return (
+      <span className="booking-pay-badge !bg-primary/12 !text-primary" aria-hidden="true">
+        <QrCode className="h-5 w-5" />
+      </span>
+    );
+  }
+  if (icon === 'vnpay') {
+    return (
+      <span className="booking-pay-badge !bg-info-soft !text-info-ink" aria-hidden="true">
+        <CreditCard className="h-5 w-5" />
+      </span>
+    );
+  }
+  return (
+    <span className="booking-pay-badge !bg-warning-soft !text-warning-ink" aria-hidden="true">
+      <Smartphone className="h-5 w-5" />
+    </span>
+  );
 }
 
 export function PaymentForm({
@@ -81,10 +110,21 @@ export function PaymentForm({
   tripDetails,
   passengerCount,
   amount,
+  subtotal,
+  promoCode,
+  discount = 0,
+  pickupSummary,
+  dropoffSummary,
+  canChangeStopPoints = false,
   onMethodSelect,
   isProcessing = false,
 }: PaymentFormProps) {
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
+  // Default select VietQR 24/7 for 1-click checkout readiness
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('BANK_TRANSFER');
+
+  const paymentMethods = ENABLE_WALLET_DEMO
+    ? [...CORE_PAYMENT_METHODS, ...DEMO_WALLET_METHODS]
+    : CORE_PAYMENT_METHODS;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +132,8 @@ export function PaymentForm({
       onMethodSelect(selectedMethod);
     }
   };
+
+  const formattedAmount = formatCurrencyVnd(amount);
 
   return (
     <div className="booking-payment">
@@ -110,35 +152,77 @@ export function PaymentForm({
         <div className="booking-ledger-row">
           <span>Tuyến đường</span>
           <strong>
-            {tripDetails.from} → {tripDetails.to}
+            {tripDetails.from || 'Đang cập nhật'} → {tripDetails.to || 'Đang cập nhật'}
           </strong>
         </div>
         <div className="booking-ledger-row">
           <span>Khởi hành</span>
-          <strong>{formatDateTime(tripDetails.departureTime)}</strong>
+          <strong>{formatTicketDateTime(tripDetails.departureTime)}</strong>
         </div>
         <div className="booking-ledger-row">
           <span>Loại xe</span>
-          <strong>{tripDetails.busType}</strong>
+          <strong>{formatBusTypeLabel(tripDetails.busType)}</strong>
         </div>
         <div className="booking-ledger-row">
           <span>Số hành khách</span>
           <strong>{passengerCount} người</strong>
         </div>
 
+        {pickupSummary ? (
+          <div className="booking-ledger-row">
+            <span>Điểm đón</span>
+            <strong>{pickupSummary}</strong>
+          </div>
+        ) : null}
+        {dropoffSummary ? (
+          <div className="booking-ledger-row">
+            <span>Điểm trả</span>
+            <strong>{dropoffSummary}</strong>
+          </div>
+        ) : null}
+
+        {canChangeStopPoints ? (
+          <div className="pt-2 text-right">
+            <Link
+              href="/booking/passenger-info"
+              className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+            >
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              Đổi điểm đón / điểm trả hoặc mã ưu đãi
+            </Link>
+          </div>
+        ) : null}
+
+        {discount > 0 ? (
+          <>
+            {typeof subtotal === 'number' && subtotal > 0 ? (
+              <div className="booking-ledger-row">
+                <span>Tạm tính</span>
+                <strong className="font-mono">{formatCurrencyVnd(subtotal)}</strong>
+              </div>
+            ) : null}
+            <div className="booking-ledger-row text-success-ink">
+              <span>Mã ưu đãi{promoCode ? ` (${promoCode})` : ''}</span>
+              <strong className="font-mono text-success-ink">
+                -{formatCurrencyVnd(discount)}
+              </strong>
+            </div>
+          </>
+        ) : null}
+
         <div className="booking-ledger-total">
           <div>
-            <p className="booking-summary-total-label">Tổng cộng</p>
-            <p className="booking-summary-note">Đã bao gồm thuế và phí.</p>
+            <p className="booking-summary-total-label">Tổng thanh toán</p>
+            <p className="booking-summary-note">Đã bao gồm thuế và phí dịch vụ.</p>
           </div>
-          <p className="booking-ledger-amount">{formatCurrency(amount)}</p>
+          <p className="booking-ledger-amount font-mono">{formattedAmount}</p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="booking-panel">
         <h2 className="booking-section-title">Chọn phương thức thanh toán</h2>
         <p className="booking-section-hint">
-          Bạn sẽ được chuyển đến cổng thanh toán của đối tác sau khi xác nhận.
+          Ưu tiên VietQR 24/7 để quét mã ngay bằng ứng dụng ngân hàng hoặc dùng cổng VNPAY.
         </p>
 
         <div className="booking-pay-methods" role="radiogroup" aria-label="Phương thức thanh toán">
@@ -160,11 +244,25 @@ export function PaymentForm({
                 disabled={isProcessing}
                 aria-label={method.name}
               />
-              <span className="booking-pay-badge" aria-hidden="true">
-                {method.badge}
-              </span>
+              <MethodBadge icon={method.icon} />
               <span className="booking-pay-copy">
-                <span className="booking-pay-name">{method.name}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="booking-pay-name">{method.name}</span>
+                  {method.tag ? (
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-[11px] font-bold',
+                        method.isSandbox
+                          ? 'bg-warning-soft text-warning-ink'
+                          : method.id === 'BANK_TRANSFER'
+                            ? 'bg-primary/15 text-primary'
+                            : 'bg-info-soft text-info-ink'
+                      )}
+                    >
+                      {method.tag}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="booking-pay-desc">{method.description}</span>
               </span>
             </label>
@@ -175,18 +273,22 @@ export function PaymentForm({
           type="submit"
           disabled={!selectedMethod || isProcessing}
           aria-busy={isProcessing}
-          aria-label={`Thanh toán ${formatCurrency(amount)}`}
+          aria-label={`Thanh toán ${formattedAmount}`}
           className="booking-action booking-pay-submit"
         >
           {isProcessing
-            ? 'Đang chuyển đến cổng thanh toán…'
-            : `Thanh toán ${formatCurrency(amount)}`}
+            ? selectedMethod === 'BANK_TRANSFER'
+              ? 'Đang tạo mã VietQR…'
+              : 'Đang chuyển đến cổng thanh toán…'
+            : selectedMethod === 'BANK_TRANSFER'
+              ? `Tạo mã VietQR · ${formattedAmount}`
+              : `Thanh toán ${formattedAmount}`}
         </button>
 
         <div className="booking-secure-note">
           <Lock size={18} aria-hidden="true" />
           <span>
-            <strong>Thanh toán an toàn.</strong> Chúng tôi không lưu trữ thông tin thẻ của bạn.
+            <strong>Thanh toán an toàn.</strong> Chúng tôi không lưu trữ thông tin thẻ hay tài khoản ngân hàng của bạn.
           </span>
         </div>
       </form>
