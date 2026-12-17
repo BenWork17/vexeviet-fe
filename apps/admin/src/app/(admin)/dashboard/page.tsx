@@ -1,25 +1,40 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowRight, RefreshCw } from 'lucide-react';
-import { Button, Card, ErrorState, PageHeader } from '@/components/ui';
-import { KpiStrip } from '@/components/kpi-strip';
-import { ChartTabs, ComparisonTable } from '@/components/dashboard-tabs';
 import {
-  ChartCard,
-  ChartToggle,
-  DonutChart,
-  HorizontalBarChart,
-} from '@/components/charts';
+  AlertCircle,
+  BarChart3,
+  Bus,
+  CheckCircle2,
+  Landmark,
+  RefreshCw,
+  Ticket,
+} from 'lucide-react';
+import { Button, Card, ErrorState } from '@/components/ui';
+import { KpiStrip, type KpiCell } from '@/components/kpi-strip';
+import { ChartToggle, computeTrendDeltaPercent } from '@/components/charts';
+import {
+  HorizonBookingsCheckTable,
+  HorizonDailyTrafficCard,
+  HorizonMiniCalendarCard,
+  HorizonOpsChecklistCard,
+  HorizonPaymentPieCard,
+  HorizonRevenueCard,
+  HorizonRoutesComplexTable,
+  HorizonWeeklyBarCard,
+  type HorizonDaysOption,
+  type HorizonRouteMetric,
+} from '@/components/dashboard';
+import { BookingDetailDrawer } from '@/components/drawers/booking-detail-drawer';
 import { useAdminSession } from '@/components/session';
 import { useApi } from '@/lib/api';
 import {
   aggregateBookingsAnalytics,
-  aggregateRoutesAnalytics,
   mapBookingStatusSummary,
+  mapPaymentStatusSummary,
   mapProviderSummary,
 } from '@/lib/analytics';
+import { formatVnd } from '@/lib/format';
 import type {
   AdminBooking,
   AdminDashboardStats,
@@ -28,28 +43,50 @@ import type {
   ItemResponse,
   ListResponse,
 } from '@/lib/types';
-import { formatVnd } from '@/lib/format';
 
-type DaysOption = '7' | '14' | '30';
-
-const DAY_OPTIONS: Array<{ id: DaysOption; label: string }> = [
+const DAY_OPTIONS: Array<{ id: HorizonDaysOption; label: string }> = [
   { id: '7', label: '7 ngày' },
   { id: '14', label: '14 ngày' },
   { id: '30', label: '30 ngày' },
 ];
 
-type RouteMetric = 'revenue' | 'seats' | 'occupancy';
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Đang tải dữ liệu tổng quan">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="flex min-h-[97px] items-center gap-3 rounded-[20px] border border-border/50 bg-sheet px-4 py-4 shadow-[var(--shadow-card)]"
+          >
+            <div className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-raised motion-reduce:animate-none" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="h-3 w-20 animate-pulse rounded bg-raised motion-reduce:animate-none" />
+              <div className="h-6 w-24 animate-pulse rounded bg-raised motion-reduce:animate-none" />
+            </div>
+          </div>
+        ))}
+      </div>
 
-const ROUTE_METRICS: Array<{ id: RouteMetric; label: string }> = [
-  { id: 'revenue', label: 'Doanh thu' },
-  { id: 'seats', label: 'Ghế đặt' },
-  { id: 'occupancy', label: 'Lấp đầy' },
-];
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="h-[340px] animate-pulse rounded-[20px] border border-border/50 bg-sheet shadow-[var(--shadow-card)] motion-reduce:animate-none" />
+        <div className="h-[340px] animate-pulse rounded-[20px] border border-border/50 bg-sheet shadow-[var(--shadow-card)] motion-reduce:animate-none" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="h-[320px] animate-pulse rounded-[20px] border border-border/50 bg-sheet shadow-[var(--shadow-card)] motion-reduce:animate-none lg:col-span-6" />
+        <div className="h-[320px] animate-pulse rounded-[20px] border border-border/50 bg-sheet shadow-[var(--shadow-card)] motion-reduce:animate-none lg:col-span-3" />
+        <div className="h-[320px] animate-pulse rounded-[20px] border border-border/50 bg-sheet shadow-[var(--shadow-card)] motion-reduce:animate-none lg:col-span-3" />
+      </div>
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const { session, ready } = useAdminSession();
-  const [days, setDays] = useState<DaysOption>('7');
-  const [routeMetric, setRouteMetric] = useState<RouteMetric>('revenue');
+  const [days, setDays] = useState<HorizonDaysOption>('7');
+  const [routeMetric, setRouteMetric] = useState<HorizonRouteMetric>('revenue');
+  const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(null);
 
   const isOperator = session?.role === 'OPERATOR';
   const enabled = ready && Boolean(session);
@@ -77,12 +114,25 @@ export default function DashboardPage() {
 
   const stats = dashboardApi.data?.data;
   const paymentSummary = paymentSummaryApi.data?.data;
-  const recentBookings = recentBookingsApi.data?.data ?? [];
-  const routes = routesApi.data?.data ?? [];
+  const recentBookings = useMemo(
+    () => recentBookingsApi.data?.data ?? [],
+    [recentBookingsApi.data]
+  );
+  const routes = useMemo(() => routesApi.data?.data ?? [], [routesApi.data]);
 
   const bookingStatusSlices = useMemo(
     () => (stats ? mapBookingStatusSummary(stats.bookingStatusSummary) : []),
     [stats]
+  );
+
+  const paymentStatusSlices = useMemo(
+    () => (paymentSummary ? mapPaymentStatusSummary(paymentSummary.countByStatus) : []),
+    [paymentSummary]
+  );
+
+  const providerSlices = useMemo(
+    () => (paymentSummary ? mapProviderSummary(paymentSummary.providerTrend) : []),
+    [paymentSummary]
   );
 
   const bookingsAnalytics = useMemo(
@@ -90,15 +140,30 @@ export default function DashboardPage() {
     [recentBookings]
   );
 
-  const routesAnalytics = useMemo(
-    () => aggregateRoutesAnalytics(routes),
-    [routes]
-  );
+  const totalPeriodBookings = useMemo(() => {
+    if (!stats) return 0;
+    return stats.bookingStatusSummary.reduce((sum, item) => sum + item.value, 0);
+  }, [stats]);
 
-  const providerSlices = useMemo(
-    () => (paymentSummary ? mapProviderSummary(paymentSummary.providerTrend) : []),
-    [paymentSummary]
-  );
+  const pendingBookingsCount = useMemo(() => {
+    if (stats) {
+      const fromSummary = stats.bookingStatusSummary.find(
+        (item) => item.label.toUpperCase() === 'PENDING'
+      );
+      if (fromSummary) return fromSummary.value;
+    }
+    return recentBookings.filter((b) => b.status === 'PENDING').length;
+  }, [stats, recentBookings]);
+
+  const revenueDelta = useMemo(() => {
+    if (!stats || stats.revenueTrend.length < 2) return null;
+    return computeTrendDeltaPercent(stats.revenueTrend.map((p) => p.value));
+  }, [stats]);
+
+  const bookingDelta = useMemo(() => {
+    if (bookingsAnalytics.dailyBookingCount.length < 2) return null;
+    return computeTrendDeltaPercent(bookingsAnalytics.dailyBookingCount.map((p) => p.value));
+  }, [bookingsAnalytics.dailyBookingCount]);
 
   const handleRefreshAll = () => {
     dashboardApi.reload();
@@ -107,56 +172,144 @@ export default function DashboardPage() {
     routesApi.reload();
   };
 
-  const meta =
+  const kpiCells = useMemo<KpiCell[]>(() => {
+    if (!stats || !session) return [];
+
+    const revenueDeltaStr =
+      revenueDelta !== null ? `${revenueDelta >= 0 ? '+' : ''}${revenueDelta}%` : undefined;
+    const bookingDeltaStr =
+      bookingDelta !== null ? `${bookingDelta >= 0 ? '+' : ''}${bookingDelta}%` : undefined;
+
+    return [
+      {
+        label: 'Doanh thu hoàn tất',
+        value: formatVnd(stats.revenueCompleted),
+        icon: <BarChart3 />,
+        iconTone: 'orange',
+        delta: revenueDeltaStr,
+        deltaCaption: revenueDeltaStr ? `kỳ ${days} ngày` : undefined,
+        deltaTone: revenueDelta !== null && revenueDelta < 0 ? 'negative' : 'positive',
+        hint: revenueDeltaStr ? undefined : `Kỳ ${days} ngày gần nhất`,
+      },
+      {
+        label: 'Booking hôm nay',
+        value: stats.todayBookings.toLocaleString('vi-VN'),
+        icon: <Ticket />,
+        iconTone: 'orange',
+        hint: 'Đơn phát sinh trong ngày',
+        href: '/bookings',
+      },
+      {
+        label: `Tổng đơn (${days} ngày)`,
+        value: totalPeriodBookings.toLocaleString('vi-VN'),
+        icon: <CheckCircle2 />,
+        iconTone: 'emerald',
+        delta: bookingDeltaStr,
+        deltaCaption: bookingDeltaStr ? 'xu hướng đặt' : undefined,
+        deltaTone: bookingDelta !== null && bookingDelta < 0 ? 'negative' : 'positive',
+        hint: bookingDeltaStr ? undefined : `${pendingBookingsCount} đơn chờ xử lý`,
+        href: '/bookings',
+      },
+      {
+        label: 'Đã thu thanh toán',
+        value: paymentSummary
+          ? formatVnd(paymentSummary.totalCompleted)
+          : paymentSummaryApi.loading
+            ? '…'
+            : '—',
+        icon: <Landmark />,
+        iconTone: 'sky',
+        hint: paymentSummary
+          ? `${paymentSummary.expiredCount.toLocaleString('vi-VN')} lệnh hết hạn`
+          : `Tổng hợp ${days} ngày`,
+        href: '/payments',
+      },
+      {
+        label: 'Cần xử lý',
+        value: stats.paymentsNeedingAction.toLocaleString('vi-VN'),
+        tone: stats.paymentsNeedingAction > 0 ? 'negative' : 'ink',
+        icon: <AlertCircle />,
+        iconTone: 'gradient',
+        hint:
+          stats.paymentsNeedingAction > 0
+            ? 'Cần kiểm tra & đối soát'
+            : 'Mọi giao dịch ổn định',
+        href: '/payments',
+      },
+      {
+        label: 'Tuyến đang mở',
+        value: stats.activeRoutes.toLocaleString('vi-VN'),
+        icon: <Bus />,
+        iconTone: 'amber',
+        hint:
+          session.role === 'ADMIN'
+            ? `${stats.operatorCount.toLocaleString('vi-VN')} nhà xe đối tác`
+            : 'Nhà xe của bạn',
+        href: '/routes',
+      },
+    ];
+  }, [
+    stats,
+    session,
+    revenueDelta,
+    bookingDelta,
+    days,
+    totalPeriodBookings,
+    pendingBookingsCount,
+    paymentSummary,
+    paymentSummaryApi.loading,
+  ]);
+
+  const scopeBadge =
     session?.role === 'ADMIN' && stats
-      ? `Toàn hệ thống · ${stats.operatorCount} nhà xe`
+      ? `Toàn hệ thống · ${stats.operatorCount.toLocaleString('vi-VN')} nhà xe đối tác`
       : session?.role === 'OPERATOR'
         ? 'Phạm vi nhà xe của bạn'
-        : undefined;
+        : `Dữ liệu vận hành ${days} ngày gần nhất`;
 
-  const headerAction = (
-    <div className="flex flex-wrap items-center gap-2">
-      <ChartToggle
-        options={DAY_OPTIONS}
-        value={days}
-        onChange={setDays}
-        ariaLabel="Khoảng thời gian thống kê"
-      />
-      <Button
-        tone="secondary"
-        size="sm"
-        onClick={handleRefreshAll}
-        isLoading={dashboardApi.loading}
-        aria-label="Làm mới dữ liệu dashboard"
-      >
-        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-        Làm mới
-      </Button>
+  const actionStrip = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-muted">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-sheet px-3 py-1 text-[12px] font-semibold text-ink shadow-xs">
+          <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+          {scopeBadge}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <ChartToggle
+          options={DAY_OPTIONS}
+          value={days}
+          onChange={setDays}
+          ariaLabel="Khoảng thời gian thống kê tổng quan"
+        />
+        <Button
+          tone="secondary"
+          size="sm"
+          onClick={handleRefreshAll}
+          isLoading={dashboardApi.loading}
+          aria-label="Làm mới dữ liệu tổng quan"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Làm mới
+        </Button>
+      </div>
     </div>
   );
 
   if (!ready || !session) {
     return (
-      <>
-        <PageHeader
-          title="Dashboard vận hành"
-          description={`Booking, doanh thu, thanh toán và tuyến đang mở trong kỳ ${days} ngày gần nhất.`}
-        />
-        <div className="mt-6 h-[86px] rounded-card border border-border bg-sheet" />
-        <div className="mt-6 h-[420px] rounded-card border border-border bg-sheet" />
-      </>
+      <div className="space-y-5">
+        <DashboardSkeleton />
+      </div>
     );
   }
 
   if (dashboardApi.error) {
     return (
-      <>
-        <PageHeader
-          title="Dashboard vận hành"
-          description={`Booking, doanh thu, thanh toán và tuyến đang mở trong kỳ ${days} ngày gần nhất.`}
-          action={headerAction}
-        />
-        <Card className="mt-6 px-6 pb-6 pt-1">
+      <div className="space-y-5">
+        {actionStrip}
+        <Card className="px-6 pb-6 pt-2">
           <ErrorState
             message={dashboardApi.error.message}
             code={dashboardApi.error.code}
@@ -165,36 +318,24 @@ export default function DashboardPage() {
             onRetry={handleRefreshAll}
           />
         </Card>
-      </>
+      </div>
     );
   }
 
   if (dashboardApi.loading) {
     return (
-      <>
-        <PageHeader
-          title="Dashboard vận hành"
-          description={`Booking, doanh thu, thanh toán và tuyến đang mở trong kỳ ${days} ngày gần nhất.`}
-          action={headerAction}
-        />
-        <div className="mt-6 h-[86px] animate-pulse rounded-card border border-border bg-raised motion-reduce:animate-none" aria-busy="true" />
-        <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <div className="h-[360px] animate-pulse rounded-card border border-border bg-raised motion-reduce:animate-none" aria-busy="true" />
-          <div className="h-[360px] animate-pulse rounded-card border border-border bg-raised motion-reduce:animate-none" aria-busy="true" />
-        </div>
-      </>
+      <div className="space-y-5">
+        {actionStrip}
+        <DashboardSkeleton />
+      </div>
     );
   }
 
   if (!stats) {
     return (
-      <>
-        <PageHeader
-          title="Dashboard vận hành"
-          description={`Booking, doanh thu, thanh toán và tuyến đang mở trong kỳ ${days} ngày gần nhất.`}
-          action={headerAction}
-        />
-        <Card className="mt-6 px-6 pb-6 pt-1">
+      <div className="space-y-5">
+        {actionStrip}
+        <Card className="px-6 pb-6 pt-2">
           <ErrorState
             message="Máy chủ trả về dữ liệu không đúng định dạng (thiếu phần data)."
             code="UNEXPECTED_RESPONSE"
@@ -203,196 +344,122 @@ export default function DashboardPage() {
             onRetry={handleRefreshAll}
           />
         </Card>
-      </>
+      </div>
     );
   }
 
-  const routeRankingData =
-    routeMetric === 'revenue'
-      ? bookingsAnalytics.topRoutesByRevenue
-      : routeMetric === 'seats'
-        ? bookingsAnalytics.topRoutesBySeats
-        : routesAnalytics.topRoutesByOccupancy;
-
-  const routeCardLoading =
+  const routeWidgetLoading =
     routeMetric === 'occupancy' ? routesApi.loading : recentBookingsApi.loading;
-  const routeCardError =
+  const routeWidgetError =
     routeMetric === 'occupancy' ? routesApi.error : recentBookingsApi.error;
+  const routeWidgetStatus =
+    routeMetric === 'occupancy' ? routesApi.status : recentBookingsApi.status;
+  const routeWidgetRetry =
+    routeMetric === 'occupancy' ? routesApi.reload : recentBookingsApi.reload;
 
   return (
-    <>
-      <PageHeader
-        title="Dashboard vận hành"
-        description={`Booking, doanh thu, thanh toán và tuyến đang mở trong kỳ ${days} ngày gần nhất.`}
-        meta={meta}
-        action={headerAction}
+    <div className="space-y-5">
+      {/* Scope pill + Period switcher + Refresh */}
+      {actionStrip}
+
+      {/* Row 1: Horizon UI 6-card KPI Strip */}
+      <KpiStrip
+        cells={kpiCells}
+        className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
       />
 
-      <div className="mt-6">
-        <KpiStrip
-          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-          cells={[
-            { label: 'Booking hôm nay', value: stats.todayBookings.toLocaleString('vi-VN') },
-            { label: 'Doanh thu hoàn tất', value: formatVnd(stats.revenueCompleted) },
-            {
-              label: 'Payment cần xử lý',
-              value: stats.paymentsNeedingAction.toLocaleString('vi-VN'),
-              tone: stats.paymentsNeedingAction > 0 ? 'negative' : 'ink',
-            },
-            { label: 'Tuyến đang mở', value: stats.activeRoutes.toLocaleString('vi-VN') },
-          ]}
+      {/* Row 2: 50/50 Primary Analytics — Smooth Revenue/Booking Trend + Weekly Stacked Pill Bars */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <HorizonRevenueCard
+          revenueCompleted={stats.revenueCompleted}
+          paymentsNeedingAction={stats.paymentsNeedingAction}
+          revenueTrend={stats.revenueTrend}
+          dailyBookingTrend={bookingsAnalytics.dailyBookingCount}
+          days={days}
+          onDaysChange={setDays}
+          loading={dashboardApi.loading}
+        />
+
+        <HorizonWeeklyBarCard
+          revenueTrend={stats.revenueTrend}
+          recentBookings={recentBookings}
+          loading={recentBookingsApi.loading && stats.revenueTrend.length === 0}
+          error={stats.revenueTrend.length === 0 ? recentBookingsApi.error : null}
+          status={recentBookingsApi.status}
+          onRetry={recentBookingsApi.reload}
         />
       </div>
 
-      {/* Primary analytical row: Revenue/Booking Trend + Booking Status Donut */}
-      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card className="p-5 sm:p-6">
-          <ChartTabs
-            revenueTrend={stats.revenueTrend}
-            bookingStatusSummary={stats.bookingStatusSummary}
-            dailyBookingTrend={bookingsAnalytics.dailyBookingCount}
-          />
-          <div className="mt-6">
-            <ComparisonTable data={stats.revenueTrend} />
-          </div>
-        </Card>
+      {/* Row 3: 6 + 3 + 3 — Recent Bookings Check Table + Daily Traffic Bars + Payment Pie Summary */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <HorizonBookingsCheckTable
+          bookings={recentBookings}
+          onSelectBooking={setSelectedBooking}
+          loading={recentBookingsApi.loading}
+          error={recentBookingsApi.error}
+          status={recentBookingsApi.status}
+          onRetry={recentBookingsApi.reload}
+          className="lg:col-span-6"
+        />
 
-        <ChartCard
-          title="Tỷ trọng trạng thái booking"
-          subtitle={`Tổng hợp toàn bộ đơn đặt vé trong ${days} ngày gần nhất.`}
-          footer={
-            <div className="flex items-center justify-between text-small">
-              <span className="text-muted">Phạm vi: {days} ngày gần nhất</span>
-              <Link
-                href="/bookings"
-                className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
-              >
-                Xem danh sách
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-          }
-        >
-          <DonutChart
-            data={bookingStatusSlices}
-            centerLabel="Booking"
-            ariaLabel="Biểu đồ phân bố trạng thái booking"
-            emptyMessage="Chưa có dữ liệu phân tích"
-            emptyDescription="Chưa phát sinh đơn đặt vé nào trong khoảng thời gian đã chọn."
-          />
-        </ChartCard>
-      </div>
+        <HorizonDailyTrafficCard
+          totalBookingsInSample={bookingsAnalytics.totalCount}
+          dailyBookingTrend={bookingsAnalytics.dailyBookingCount}
+          loading={recentBookingsApi.loading}
+          error={recentBookingsApi.error}
+          status={recentBookingsApi.status}
+          onRetry={recentBookingsApi.reload}
+          className="lg:col-span-3"
+        />
 
-      {/* Secondary analytical row: Top Routes + Payment Method Breakdown */}
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <ChartCard
-          title="Top tuyến nổi bật"
-          subtitle={
-            routeMetric === 'occupancy'
-              ? `Tỷ lệ lấp đầy ghế dựa trên ${routes.length} tuyến hiện có.`
-              : `Tổng hợp từ ${recentBookings.length} booking gần nhất.`
-          }
-          loading={routeCardLoading}
-          skeletonVariant="list"
-          action={
-            <ChartToggle
-              options={ROUTE_METRICS}
-              value={routeMetric}
-              onChange={setRouteMetric}
-              ariaLabel="Chỉ số xếp hạng tuyến"
-            />
-          }
-          footer={
-            <div className="flex items-center justify-between text-small">
-              <span className="text-muted">
-                {routeMetric === 'occupancy' && routesAnalytics.averageOccupancy !== null
-                  ? `Tỷ lệ lấp đầy trung bình: ${routesAnalytics.averageOccupancy}%`
-                  : `${bookingsAnalytics.totalSeats.toLocaleString('vi-VN')} ghế đã đặt trong mẫu`}
-              </span>
-              <Link
-                href="/routes"
-                className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
-              >
-                Quản lý tuyến
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-          }
-        >
-          {routeCardError ? (
-            <ErrorState
-              message={routeCardError.message}
-              code={routeCardError.code}
-              status={routeMetric === 'occupancy' ? routesApi.status : recentBookingsApi.status}
-              onRetry={routeMetric === 'occupancy' ? routesApi.reload : recentBookingsApi.reload}
-            />
-          ) : (
-            <HorizontalBarChart
-              data={routeRankingData}
-              valueFormat={routeMetric === 'revenue' ? 'vnd' : routeMetric === 'occupancy' ? 'percent' : 'number'}
-              unit={routeMetric === 'seats' ? 'ghế' : undefined}
-              showRank
-              emptyMessage="Chưa có dữ liệu phân tích"
-              emptyDescription={
-                routeMetric === 'occupancy'
-                  ? 'Các tuyến chưa có thông tin cấu hình tổng ghế để tính tỷ lệ lấp đầy.'
-                  : 'Chưa có đơn đặt vé nào để xếp hạng tuyến.'
-              }
-            />
-          )}
-        </ChartCard>
-
-        <ChartCard
-          title="Cơ cấu kênh thanh toán"
-          subtitle={`Tỷ trọng giao dịch theo cổng thanh toán trong ${days} ngày gần nhất.`}
+        <HorizonPaymentPieCard
+          providerSlices={providerSlices}
+          bookingStatusSlices={bookingStatusSlices}
+          paymentStatusSlices={paymentStatusSlices}
           loading={paymentSummaryApi.loading}
-          skeletonVariant="donut"
-          footer={
-            paymentSummary ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-small">
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="text-muted">
-                    Đã thu:{' '}
-                    <strong className="font-semibold tabular text-ink">
-                      {formatVnd(paymentSummary.totalCompleted)}
-                    </strong>
-                  </span>
-                  <span className="text-muted">
-                    Hết hạn:{' '}
-                    <strong className="font-semibold tabular text-ink">
-                      {paymentSummary.expiredCount.toLocaleString('vi-VN')}
-                    </strong>
-                  </span>
-                </div>
-                <Link
-                  href="/payments"
-                  className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
-                >
-                  Giám sát thanh toán
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            ) : undefined
-          }
-        >
-          {paymentSummaryApi.error ? (
-            <ErrorState
-              message={paymentSummaryApi.error.message}
-              code={paymentSummaryApi.error.code}
-              status={paymentSummaryApi.status}
-              onRetry={paymentSummaryApi.reload}
-            />
-          ) : (
-            <DonutChart
-              data={providerSlices}
-              centerLabel="Giao dịch"
-              ariaLabel="Biểu đồ tỷ trọng cổng thanh toán"
-              emptyMessage="Chưa có dữ liệu phân tích"
-              emptyDescription="Chưa có giao dịch thanh toán nào trong kỳ đã chọn."
-            />
-          )}
-        </ChartCard>
+          error={paymentSummaryApi.error}
+          status={paymentSummaryApi.status}
+          onRetry={paymentSummaryApi.reload}
+          className="lg:col-span-3"
+        />
       </div>
-    </>
+
+      {/* Row 4: 6 + 3 + 3 — Top Routes Complex Table + Operational Checklist + Mini Booking Calendar */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <HorizonRoutesComplexTable
+          routes={routes}
+          bookings={recentBookings}
+          metric={routeMetric}
+          onMetricChange={setRouteMetric}
+          loading={routeWidgetLoading}
+          error={routeWidgetError}
+          status={routeWidgetStatus}
+          onRetry={routeWidgetRetry}
+          className="lg:col-span-6"
+        />
+
+        <HorizonOpsChecklistCard
+          paymentsNeedingAction={stats.paymentsNeedingAction}
+          pendingBookingsCount={pendingBookingsCount}
+          activeRoutes={stats.activeRoutes}
+          operatorCount={stats.operatorCount}
+          role={session.role}
+          className="lg:col-span-3"
+        />
+
+        <HorizonMiniCalendarCard
+          bookings={recentBookings}
+          className="lg:col-span-3"
+        />
+      </div>
+
+      {/* Slide-over operational drawer when clicking any booking row in Check Table */}
+      <BookingDetailDrawer
+        booking={selectedBooking}
+        role={session.role}
+        onClose={() => setSelectedBooking(null)}
+        onChanged={handleRefreshAll}
+      />
+    </div>
   );
 }

@@ -62,11 +62,11 @@ export function ChartTabs({
               onKeyDown={(event) => onKeyDown(event, index)}
               className={clsx(
                 'relative -mb-px pb-2.5 text-[13px] transition-colors duration-[120ms]',
-                active ? 'font-semibold text-ink' : 'font-normal text-muted hover:text-ink'
+                active ? 'font-bold text-[#1e293b]' : 'font-medium text-[#64748b] hover:text-[#1e293b]'
               )}
             >
               {tab.label}
-              {active ? <span aria-hidden="true" className="absolute -bottom-px left-0 right-0 h-[2px] bg-accent" /> : null}
+              {active ? <span aria-hidden="true" className="absolute -bottom-px left-0 right-0 h-[2px] rounded-full bg-[#f97316]" /> : null}
             </button>
           );
         })}

@@ -274,7 +274,7 @@ function OperatorImagesContent() {
                 { id: 'avatar', label: 'Ảnh đại diện', value: avatarUrl ? 1 : 0, color: SEMANTIC_COLORS.accent },
                 { id: 'interior', label: 'Ảnh nội thất', value: interiorImages.length, color: SEMANTIC_COLORS.info },
                 { id: 'exterior', label: 'Ảnh ngoại thất', value: exteriorImages.length, color: SEMANTIC_COLORS.positive },
-                { id: 'remaining', label: 'Vị trí còn trống', value: Math.max(0, totalSlots - filledSlots), color: '#d6d3d1' },
+                { id: 'remaining', label: 'Vị trí còn trống', value: Math.max(0, totalSlots - filledSlots), color: '#e2e0dc' },
               ]}
               unit="ảnh"
             />

@@ -181,10 +181,10 @@ export function CreateRouteModal({
         className="absolute inset-0 bg-ink/30"
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-sheet border border-border bg-sheet shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4 sm:px-6">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-[24px] border border-border/70 bg-sheet shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-4 sm:px-6">
           <div>
-            <h2 className="font-display text-[18px] font-normal text-ink">Tạo tuyến xe mới</h2>
+            <h2 className="font-sans text-[18px] font-bold tracking-tight text-ink">Tạo tuyến xe mới</h2>
             <p className="mt-0.5 text-small text-muted">
               Tổng số ghế và sơ đồ chỗ ngồi được tự động lấy theo mẫu xe đã chọn.
             </p>
@@ -194,7 +194,7 @@ export function CreateRouteModal({
             onClick={onClose}
             disabled={submitting}
             aria-label="Đóng"
-            className="grid h-8 w-8 place-items-center rounded-control text-muted hover:bg-active hover:text-ink"
+            className="grid h-8 w-8 place-items-center rounded-xl bg-raised text-muted hover:bg-active hover:text-accent"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

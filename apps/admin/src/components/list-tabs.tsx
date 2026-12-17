@@ -27,7 +27,7 @@ export function ListTabs<T extends string>({
       aria-label={label}
       aria-disabled={disabled || undefined}
       title={disabled ? disabledTitle : undefined}
-      className="mt-5 flex gap-6 overflow-x-auto border-b border-border px-0.5 pt-1"
+      className="mt-5 flex gap-1.5 overflow-x-auto rounded-2xl border border-border/60 bg-raised/70 p-1.5"
     >
       {tabs.map((tab, index) => {
         const active = tab.id === value;
@@ -59,17 +59,25 @@ export function ListTabs<T extends string>({
               }
             }}
             className={clsx(
-              'relative -mb-px whitespace-nowrap pb-2.5 text-[13px] transition-colors duration-[120ms] focus-visible:outline-offset-0',
+              'relative inline-flex h-9 items-center whitespace-nowrap rounded-xl px-3.5 text-[13px] transition-all duration-150 focus-visible:outline-offset-1',
               disabled
                 ? 'cursor-not-allowed text-control'
                 : active
-                  ? 'font-semibold text-ink'
-                  : 'font-normal text-muted hover:text-ink'
+                  ? 'bg-accent font-semibold text-white shadow-[0_6px_16px_-6px_rgba(249,115,22,0.55)]'
+                  : 'font-medium text-muted hover:bg-raised hover:text-ink'
             )}
           >
             {tab.label}
-            {typeof tab.count === 'number' ? <span className="ml-1.5 tabular text-muted">{tab.count}</span> : null}
-            {active && !disabled ? <span aria-hidden="true" className="absolute -bottom-px left-0 right-0 h-[2px] bg-accent" /> : null}
+            {typeof tab.count === 'number' ? (
+              <span
+                className={clsx(
+                  'ml-1.5 rounded-full px-1.5 py-0.5 text-[11px] tabular',
+                  active ? 'bg-white/20 text-white' : 'bg-raised text-muted'
+                )}
+              >
+                {tab.count}
+              </span>
+            ) : null}
           </button>
         );
       })}

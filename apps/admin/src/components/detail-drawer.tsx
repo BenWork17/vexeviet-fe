@@ -233,21 +233,21 @@ export function DetailDrawer({
         ref={panelRef}
         tabIndex={-1}
         className={clsx(
-          'relative z-10 flex h-full w-full flex-col border-l border-border bg-sheet shadow-xl transition-transform duration-200 ease-out focus:outline-none',
+          'relative z-10 flex h-full w-full flex-col rounded-l-[24px] border-l border-border/70 bg-sheet shadow-2xl transition-transform duration-200 ease-out focus:outline-none',
           widthClass,
           entered ? 'translate-x-0' : 'translate-x-full'
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-rule px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="truncate font-display text-[18px] font-normal text-ink">{title}</h2>
+            <h2 className="truncate font-sans text-[18px] font-bold tracking-tight text-ink">{title}</h2>
             {subtitle ? <p className="mt-0.5 truncate text-small text-muted">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-control text-muted transition-colors duration-[120ms] hover:bg-active hover:text-ink"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-raised text-muted transition-colors duration-[120ms] hover:bg-active hover:text-accent"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -256,7 +256,7 @@ export function DetailDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
 
         {footer ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-raised/50 px-5 py-3.5 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule bg-ground/80 px-5 py-3.5 sm:px-6">
             {footer}
           </div>
         ) : null}

@@ -94,8 +94,8 @@ export function ReviewReplyEditor({
               className={clsx(
                 'rounded-control border px-2 py-0.5 text-[11px] font-semibold transition-colors duration-[120ms]',
                 recommended
-                  ? 'border-accent/40 bg-active text-ink hover:bg-sheet'
-                  : 'border-border bg-sheet text-muted hover:border-control hover:text-ink'
+                  ? 'border-[#fdba74] bg-[#fff7ed] text-[#ea580c] hover:bg-[#ffedd5]'
+                  : 'border-[#e2e8f0] bg-white text-[#64748b] hover:border-[#cbd5e1] hover:text-[#1e293b]'
               )}
             >
               {tpl.label}

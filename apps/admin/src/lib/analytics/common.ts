@@ -39,7 +39,7 @@ export function formatMonthShort(key: string): string {
 
 export const BOOKING_STATUS_COLORS: Record<BookingStatus, string> = {
   COMPLETED: SEMANTIC_COLORS.positive,
-  CONFIRMED: SEMANTIC_COLORS.info,
+  CONFIRMED: SEMANTIC_COLORS.accent,
   PENDING: SEMANTIC_COLORS.warning,
   EXPIRED: SEMANTIC_COLORS.negative,
   CANCELLED: SEMANTIC_COLORS.neutral,
@@ -50,17 +50,17 @@ export const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
   PROCESSING: SEMANTIC_COLORS.info,
   PENDING: SEMANTIC_COLORS.warning,
   FAILED: SEMANTIC_COLORS.negative,
-  EXPIRED: '#dc2626',
-  REFUNDED: SEMANTIC_COLORS.plum,
-  PARTIALLY_REFUNDED: '#8b5cf6',
+  EXPIRED: SEMANTIC_COLORS.negative,
+  REFUNDED: SEMANTIC_COLORS.teal,
+  PARTIALLY_REFUNDED: SEMANTIC_COLORS.accentSoft,
   CANCELLED: SEMANTIC_COLORS.neutral,
 };
 
 export const BUS_TYPE_COLORS: Record<BusType, string> = {
   LIMOUSINE: SEMANTIC_COLORS.accent,
   SLEEPER: SEMANTIC_COLORS.info,
-  VIP: SEMANTIC_COLORS.plum,
-  STANDARD: SEMANTIC_COLORS.olive,
+  VIP: SEMANTIC_COLORS.warning,
+  STANDARD: SEMANTIC_COLORS.positive,
 };
 
 export const ROUTE_STATUS_COLORS: Record<RouteStatus, string> = {
@@ -77,16 +77,16 @@ export const ACCOUNT_STATUS_COLORS: Record<OperatorStatus | UserStatus, string> 
 };
 
 export const PROVIDER_COLORS: Record<string, string> = {
-  VNPay: '#0369a1',
-  VNPAY: '#0369a1',
-  Momo: '#be185d',
-  MOMO: '#be185d',
+  VNPay: '#f97316',
+  VNPAY: '#f97316',
+  Momo: '#fb923c',
+  MOMO: '#fb923c',
   ZaloPay: '#0284c7',
   ZALOPAY: '#0284c7',
-  BankTransfer: '#15803d',
-  BANK_TRANSFER: '#15803d',
-  Cash: '#92400e',
-  CASH: '#92400e',
+  BankTransfer: '#16a34a',
+  BANK_TRANSFER: '#16a34a',
+  Cash: '#d97706',
+  CASH: '#d97706',
 };
 
 export const PROVIDER_DISPLAY: Record<string, string> = {

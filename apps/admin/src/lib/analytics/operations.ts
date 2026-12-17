@@ -233,7 +233,7 @@ export function aggregateUsersAnalytics(users: AdminUser[]) {
   const ROLE_COLORS: Record<'ADMIN' | 'OPERATOR' | 'CUSTOMER', string> = {
     CUSTOMER: SEMANTIC_COLORS.info,
     OPERATOR: SEMANTIC_COLORS.accent,
-    ADMIN: SEMANTIC_COLORS.plum,
+    ADMIN: SEMANTIC_COLORS.accentDeep,
   };
 
   const roleSlices: DonutSlice[] = Array.from(roleMap.entries())

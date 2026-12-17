@@ -92,7 +92,7 @@ export function DonutChart({
             cy={center}
             r={radius}
             fill="none"
-            stroke="var(--raised)"
+            stroke="#f5f3f0"
             strokeWidth={strokeWidth}
           />
           {segments.map((seg) => {
@@ -126,10 +126,10 @@ export function DonutChart({
         </svg>
 
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-          <span className="max-w-full truncate text-[11px] font-medium text-muted">
+          <span className="max-w-full truncate text-[11px] font-medium text-[#64748b]">
             {activeSlice ? activeSlice.label : centerLabel}
           </span>
-          <span className="mt-0.5 text-[18px] font-semibold leading-tight tabular text-ink">
+          <span className="mt-0.5 text-[18px] font-bold leading-tight tabular text-[#1e293b]">
             {activeSlice
               ? valueFormat === 'vnd'
                 ? activeSlice.pct
@@ -178,8 +178,8 @@ export function DonutChart({
                   type="button"
                   onClick={() => onSelect?.(seg)}
                   className={clsx(
-                    'flex w-full items-center justify-between gap-3 rounded-control px-2 py-1 text-left transition-colors duration-[120ms]',
-                    isHighlighted ? 'bg-active font-semibold' : 'hover:bg-raised'
+                    'flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-1.5 text-left transition-colors duration-[120ms]',
+                    isHighlighted ? 'bg-[#fff7ed] font-semibold' : 'hover:bg-[#f5f3f0]'
                   )}
                 >
                   {rowInner}
@@ -187,8 +187,8 @@ export function DonutChart({
               ) : (
                 <div
                   className={clsx(
-                    'flex items-center justify-between gap-3 rounded-control px-2 py-1 transition-colors duration-[120ms]',
-                    isHighlighted ? 'bg-active' : 'hover:bg-raised/70'
+                    'flex items-center justify-between gap-3 rounded-xl px-2.5 py-1.5 transition-colors duration-[120ms]',
+                    isHighlighted ? 'bg-[#fff7ed]' : 'hover:bg-[#f5f3f0]/70'
                   )}
                 >
                   {rowInner}

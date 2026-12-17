@@ -64,21 +64,48 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="grid min-h-screen place-items-center bg-ground px-4 py-10">
-      <section className="w-full max-w-[392px] overflow-visible rounded-sheet border border-border bg-sheet px-6 py-7">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-4 w-[2px] bg-accent" />
-          <span className="text-small font-semibold text-muted">VeXeViet Operations</span>
+    <main
+      className="grid min-h-screen place-items-center bg-ground px-4 py-10"
+      style={{
+        backgroundImage:
+          'radial-gradient(640px 360px at 50% 0%, rgba(249, 115, 22, 0.08), transparent 70%)',
+      }}
+    >
+      <section className="w-full max-w-[416px] overflow-visible rounded-[20px] border border-border/60 bg-sheet px-6 py-7 shadow-[var(--shadow-card)] sm:px-7 sm:py-8">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#fb923c] via-[#f97316] to-[#ea580c] text-white shadow-[0_8px_18px_-4px_rgba(249,115,22,0.45)]"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <rect x="4" y="5" width="16" height="12" rx="3" />
+              <path d="M4 11h16" />
+              <circle cx="8" cy="14.5" r="1" fill="currentColor" stroke="none" />
+              <circle cx="16" cy="14.5" r="1" fill="currentColor" stroke="none" />
+              <path d="M7 17v2M17 17v2" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-sans text-[19px] font-extrabold tracking-tight text-ink">
+                VeXe<span className="text-accent">Viet</span>
+              </span>
+              <span className="rounded-full bg-active px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-ink">
+                Operations
+              </span>
+            </div>
+            <p className="text-[12px] text-muted">Cổng quản trị &amp; đối tác nhà xe</p>
+          </div>
         </div>
 
-        <h1 className="mt-4 font-display text-title font-normal text-ink">Đăng nhập quản trị</h1>
+        <h1 className="mt-6 font-sans text-[24px] font-bold tracking-tight text-ink">Đăng nhập quản trị</h1>
         <p className="mt-1 text-[13px] leading-5 text-muted">
           Dùng tài khoản quản trị hoặc tài khoản nhà xe do hệ thống cấp.
         </p>
 
-        <form className="mt-6 flex flex-col gap-4" onSubmit={onSubmit} noValidate>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold text-ink">Email</span>
+        <form className="mt-6 flex flex-col gap-4 overflow-visible" onSubmit={onSubmit} noValidate>
+          <label className="flex flex-col gap-1.5 overflow-visible">
+            <span className="text-[13px] font-bold text-ink">Email</span>
             <input
               type="email"
               name="email"
@@ -91,12 +118,12 @@ export default function LoginPage() {
               }}
               placeholder="ten@nhaxe.vn"
               disabled={pending}
-              className="h-9 w-full rounded-control border border-control bg-sheet px-3 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+              className="h-10 w-full rounded-xl border border-control bg-sheet px-3.5 text-[13.5px] text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-muted focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
             />
           </label>
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold text-ink">Mật khẩu</span>
+          <label className="flex flex-col gap-1.5 overflow-visible">
+            <span className="text-[13px] font-bold text-ink">Mật khẩu</span>
             <div className="relative overflow-visible">
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -109,7 +136,7 @@ export default function LoginPage() {
                   if (error) setError(null);
                 }}
                 disabled={pending}
-                className="h-9 w-full rounded-control border border-control bg-sheet pl-3 pr-9 text-[13px] text-ink transition-[border-color,box-shadow] duration-[120ms] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
+                className="h-10 w-full rounded-xl border border-control bg-sheet pl-3.5 pr-10 text-[13.5px] text-ink transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/25 disabled:cursor-not-allowed disabled:border-rule disabled:bg-raised disabled:text-muted"
               />
               <button
                 type="button"
@@ -117,7 +144,7 @@ export default function LoginPage() {
                 disabled={pending}
                 aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 aria-pressed={showPassword}
-                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-control text-muted transition-colors hover:bg-active hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition-colors hover:bg-active hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -131,7 +158,7 @@ export default function LoginPage() {
           {error ? (
             <p
               role="alert"
-              className="rounded-control border border-pill-negative-bg bg-pill-negative-bg px-3 py-2 text-[13px] leading-5 text-pill-negative-ink"
+              className="rounded-xl border border-pill-negative-bg bg-pill-negative-bg px-3.5 py-2.5 text-[13px] font-medium leading-5 text-pill-negative-ink"
             >
               {error}
             </p>
@@ -140,7 +167,7 @@ export default function LoginPage() {
           {wakingServer && !error ? (
             <p
               role="status"
-              className="rounded-control border border-rule bg-raised px-3 py-2 text-[12px] leading-5 text-muted"
+              className="rounded-xl border border-accent/25 bg-active px-3.5 py-2.5 text-[12px] font-medium leading-5 text-accent-ink"
             >
               Máy chủ Cloud đang khởi động lại sau thời gian nghỉ, vui lòng đợi thêm giây lát…
             </p>
@@ -150,11 +177,11 @@ export default function LoginPage() {
             type="submit"
             disabled={pending || !checked}
             aria-busy={pending || undefined}
-            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-control bg-ink px-3 text-[13px] font-semibold text-white transition-colors duration-[120ms] hover:bg-[#292524] disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted"
+            className="mt-1 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[14px] font-bold text-white shadow-[0_10px_24px_-6px_rgba(249,115,22,0.48)] transition-all duration-150 hover:bg-accent-deep disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted disabled:shadow-none"
           >
             {pending ? (
               <svg
-                className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
                 viewBox="0 0 24 24"
                 fill="none"
                 aria-hidden="true"
@@ -171,7 +198,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-5 border-t border-rule pt-4 text-small leading-5 text-muted">
+        <p className="mt-6 border-t border-rule pt-4 text-small leading-5 text-muted">
           ADMIN xem toàn hệ thống. OPERATOR chỉ thấy dashboard, booking, thanh toán, tuyến, đánh giá và hình ảnh thuộc nhà xe của mình.
         </p>
       </section>

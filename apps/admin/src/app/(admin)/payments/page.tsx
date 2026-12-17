@@ -239,107 +239,109 @@ export default function PaymentsPage() {
 
       <ListTabs label="Trạng thái thanh toán" tabs={TABS} value={filter} onChange={setFilter} />
 
-      <Toolbar>
-        <SearchField placeholder="Tìm mã booking, mã giao dịch…" value={query} onChange={setQuery} />
-        <div className="flex items-center gap-4">
-          <span className="text-small text-muted">
-            {pagination ? `${pagination.total} giao dịch` : list.loading ? 'Đang tải…' : '—'}
-          </span>
-        </div>
-      </Toolbar>
+      <div className="mt-5 border-t border-rule pt-1">
+        <Toolbar>
+          <SearchField placeholder="Tìm mã booking, mã giao dịch…" value={query} onChange={setQuery} />
+          <div className="flex items-center gap-4">
+            <span className="text-small text-muted">
+              {pagination ? `${pagination.total} giao dịch` : list.loading ? 'Đang tải…' : '—'}
+            </span>
+          </div>
+        </Toolbar>
 
-      {list.error ? (
-        <ErrorState
-          message={list.error.message}
-          code={list.error.code}
-          status={list.status}
-          details={list.error.details}
-          onRetry={list.reload}
-        />
-      ) : list.loading ? (
-        <LoadingRows />
-      ) : (
-        <>
-          <div className="relative mt-4 overflow-x-auto">
-            <table className="w-full min-w-[900px] table-fixed border-collapse">
-              <thead>
-                <tr>
-                  <th className={`${thClass} w-[20%]`}>Giao dịch</th>
-                  <th className={`${thClass} w-[14%]`}>Mã đơn</th>
-                  <th className={`${thClass} w-[13%]`}>Cổng</th>
-                  <th className={`${thClass} w-[15%]`}>Trạng thái</th>
-                  <th className={`${thClass} w-[12%]`}>Rủi ro</th>
-                  <th className={`${thNumberClass} w-[13%]`}>Số tiền</th>
-                  <th className={`${thClass} w-[76px]`}>
-                    <span className="sr-only">Chi tiết</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((payment) => {
-                  const mark = paymentMark(payment.status);
-                  const risk = riskMark(payment.risk);
-                  return (
-                    <tr
-                      key={payment.id}
-                      onClick={() => setSelectedPayment(payment)}
-                      className="cursor-pointer transition-colors duration-[120ms] hover:bg-raised"
-                    >
-                      <td className={tdClass}>
-                        <p className="truncate font-mono text-[12px] text-ink">{payment.transactionRef}</p>
-                        <p className="text-small text-muted">{formatDateTime(payment.updatedAt)}</p>
-                      </td>
-                      <td className={`${tdClass} font-semibold`}>{payment.bookingCode}</td>
-                      <td className={tdClass}>
-                        <p className="text-ink">{payment.provider}</p>
-                        <p className="text-small text-muted">{payment.method}</p>
-                      </td>
-                      <td className={tdClass}>
-                        <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
-                      </td>
-                      <td className={tdClass}>
-                        <StatusPill tone={risk.tone}>{risk.label}</StatusPill>
-                      </td>
-                      <td className={tdNumberClass}>{formatVnd(payment.amount)}</td>
-                      <td className={`${tdClass} text-right`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedPayment(payment);
-                          }}
-                          aria-label={`Xem chi tiết giao dịch ${payment.transactionRef}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-sheet px-2 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:bg-active"
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xem
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {list.error ? (
+          <ErrorState
+            message={list.error.message}
+            code={list.error.code}
+            status={list.status}
+            details={list.error.details}
+            onRetry={list.reload}
+          />
+        ) : list.loading ? (
+          <LoadingRows />
+        ) : (
+          <>
+            <div className="relative mt-4 overflow-x-auto">
+              <table className="w-full min-w-[900px] table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    <th className={`${thClass} w-[20%]`}>Giao dịch</th>
+                    <th className={`${thClass} w-[14%]`}>Mã đơn</th>
+                    <th className={`${thClass} w-[13%]`}>Cổng</th>
+                    <th className={`${thClass} w-[15%]`}>Trạng thái</th>
+                    <th className={`${thClass} w-[12%]`}>Rủi ro</th>
+                    <th className={`${thNumberClass} w-[13%]`}>Số tiền</th>
+                    <th className={`${thClass} w-[76px]`}>
+                      <span className="sr-only">Chi tiết</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((payment) => {
+                    const mark = paymentMark(payment.status);
+                    const risk = riskMark(payment.risk);
+                    return (
+                      <tr
+                        key={payment.id}
+                        onClick={() => setSelectedPayment(payment)}
+                        className="cursor-pointer transition-colors duration-[120ms] hover:bg-active/60"
+                      >
+                        <td className={tdClass}>
+                          <p className="truncate font-mono text-[12px] text-ink">{payment.transactionRef}</p>
+                          <p className="text-small text-muted">{formatDateTime(payment.updatedAt)}</p>
+                        </td>
+                        <td className={`${tdClass} font-semibold`}>{payment.bookingCode}</td>
+                        <td className={tdClass}>
+                          <p className="text-ink">{payment.provider}</p>
+                          <p className="text-small text-muted">{payment.method}</p>
+                        </td>
+                        <td className={tdClass}>
+                          <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
+                        </td>
+                        <td className={tdClass}>
+                          <StatusPill tone={risk.tone}>{risk.label}</StatusPill>
+                        </td>
+                        <td className={tdNumberClass}>{formatVnd(payment.amount)}</td>
+                        <td className={`${tdClass} text-right`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedPayment(payment);
+                            }}
+                            aria-label={`Xem chi tiết giao dịch ${payment.transactionRef}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-xl border border-border bg-raised px-2.5 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:border-accent/40 hover:bg-active hover:text-accent"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Xem
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
-            {rows.length === 0 ? (
-              <EmptyState
-                title="Không có giao dịch nào khớp bộ lọc"
-                description="Chọn tab Tất cả hoặc xoá từ khoá tìm kiếm để xem lại toàn bộ giao dịch."
+              {rows.length === 0 ? (
+                <EmptyState
+                  title="Không có giao dịch nào khớp bộ lọc"
+                  description="Chọn tab Tất cả hoặc xoá từ khoá tìm kiếm để xem lại toàn bộ giao dịch."
+                />
+              ) : null}
+            </div>
+
+            {pagination ? (
+              <Pager
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                unit="giao dịch"
+                onPage={setPage}
               />
             ) : null}
-          </div>
-
-          {pagination ? (
-            <Pager
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              total={pagination.total}
-              unit="giao dịch"
-              onPage={setPage}
-            />
-          ) : null}
-        </>
-      )}
+          </>
+        )}
+      </div>
 
       <PaymentDetailDrawer
         payment={selectedPayment}

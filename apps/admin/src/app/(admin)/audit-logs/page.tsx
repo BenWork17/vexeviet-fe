@@ -253,103 +253,105 @@ export default function AuditLogsPage() {
 
       <ListTabs label="Mức độ nhật ký" tabs={TABS} value={filter} onChange={setFilter} />
 
-      <Toolbar>
-        <SearchField placeholder="Tìm người thao tác…" value={query} onChange={setQuery} />
-        <span className="text-small text-muted">
-          {pagination ? `${pagination.total} bản ghi` : listApi.loading ? 'Đang tải…' : '—'}
-        </span>
-      </Toolbar>
+      <div className="mt-5 border-t border-rule pt-1">
+        <Toolbar>
+          <SearchField placeholder="Tìm người thao tác…" value={query} onChange={setQuery} />
+          <span className="text-small text-muted">
+            {pagination ? `${pagination.total} bản ghi` : listApi.loading ? 'Đang tải…' : '—'}
+          </span>
+        </Toolbar>
 
-      {listApi.error ? (
-        <ErrorState
-          message={listApi.error.message}
-          code={listApi.error.code}
-          status={listApi.status}
-          details={listApi.error.details}
-          onRetry={listApi.reload}
-        />
-      ) : listApi.loading ? (
-        <LoadingRows />
-      ) : (
-        <>
-          <div className="relative mt-4 overflow-x-auto">
-            <table className="w-full min-w-[920px] table-fixed border-collapse">
-              <thead>
-                <tr>
-                  <th className={`${thClass} w-[16%]`}>Thời điểm</th>
-                  <th className={`${thClass} w-[18%]`}>Người thao tác</th>
-                  <th className={`${thClass} w-[23%]`}>Hành động</th>
-                  <th className={`${thClass} w-[18%]`}>Đối tượng</th>
-                  <th className={`${thClass} w-[19%]`}>Chi tiết</th>
-                  <th className={`${thClass} w-[76px]`}>
-                    <span className="sr-only">Xem chi tiết</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((log) => {
-                  const mark = severityMark(log.severity);
-                  const detail = metadataText(log.metadata);
-                  return (
-                    <tr
-                      key={log.id}
-                      onClick={() => setSelectedLog(log)}
-                      className="cursor-pointer transition-colors duration-[120ms] hover:bg-raised"
-                    >
-                      <td className={`${tdClass} tabular text-muted`}>{formatDateTime(log.createdAt)}</td>
-                      <td className={tdClass}>
-                        <p className="truncate text-ink">{log.actorId ? log.actor : 'Hệ thống'}</p>
-                        <p className="truncate text-small text-muted">{ROLE_LABELS[log.role] ?? log.role}</p>
-                      </td>
-                      <td className={tdClass}>
-                        <div className="flex items-center gap-2">
-                          <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
-                          <span className="truncate text-ink">{log.action}</span>
-                        </div>
-                      </td>
-                      <td className={`${tdClass} truncate text-muted`}>{log.target}</td>
-                      <td className={`${tdClass} truncate font-mono text-[12px] text-muted`}>
-                        {detail ?? <span className="text-muted">—</span>}
-                      </td>
-                      <td className={`${tdClass} text-right`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedLog(log);
-                          }}
-                          aria-label={`Xem chi tiết bản ghi ${log.action}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-sheet px-2 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:bg-active"
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xem
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {listApi.error ? (
+          <ErrorState
+            message={listApi.error.message}
+            code={listApi.error.code}
+            status={listApi.status}
+            details={listApi.error.details}
+            onRetry={listApi.reload}
+          />
+        ) : listApi.loading ? (
+          <LoadingRows />
+        ) : (
+          <>
+            <div className="relative mt-4 overflow-x-auto">
+              <table className="w-full min-w-[920px] table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    <th className={`${thClass} w-[16%]`}>Thời điểm</th>
+                    <th className={`${thClass} w-[18%]`}>Người thao tác</th>
+                    <th className={`${thClass} w-[23%]`}>Hành động</th>
+                    <th className={`${thClass} w-[18%]`}>Đối tượng</th>
+                    <th className={`${thClass} w-[19%]`}>Chi tiết</th>
+                    <th className={`${thClass} w-[76px]`}>
+                      <span className="sr-only">Xem chi tiết</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((log) => {
+                    const mark = severityMark(log.severity);
+                    const detail = metadataText(log.metadata);
+                    return (
+                      <tr
+                        key={log.id}
+                        onClick={() => setSelectedLog(log)}
+                        className="cursor-pointer transition-colors duration-[120ms] hover:bg-active/60"
+                      >
+                        <td className={`${tdClass} tabular text-muted`}>{formatDateTime(log.createdAt)}</td>
+                        <td className={tdClass}>
+                          <p className="truncate text-ink">{log.actorId ? log.actor : 'Hệ thống'}</p>
+                          <p className="truncate text-small text-muted">{ROLE_LABELS[log.role] ?? log.role}</p>
+                        </td>
+                        <td className={tdClass}>
+                          <div className="flex items-center gap-2">
+                            <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
+                            <span className="truncate text-ink">{log.action}</span>
+                          </div>
+                        </td>
+                        <td className={`${tdClass} truncate text-muted`}>{log.target}</td>
+                        <td className={`${tdClass} truncate font-mono text-[12px] text-muted`}>
+                          {detail ?? <span className="text-muted">—</span>}
+                        </td>
+                        <td className={`${tdClass} text-right`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedLog(log);
+                            }}
+                            aria-label={`Xem chi tiết bản ghi ${log.action}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-xl border border-border bg-raised px-2.5 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:border-accent/40 hover:bg-active hover:text-accent"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Xem
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
-            {rows.length === 0 ? (
-              <EmptyState
-                title="Không có bản ghi nào khớp bộ lọc"
-                description="Chọn tab Tất cả hoặc xoá từ khoá tìm kiếm để xem toàn bộ nhật ký."
+              {rows.length === 0 ? (
+                <EmptyState
+                  title="Không có bản ghi nào khớp bộ lọc"
+                  description="Chọn tab Tất cả hoặc xoá từ khoá tìm kiếm để xem toàn bộ nhật ký."
+                />
+              ) : null}
+            </div>
+
+            {pagination ? (
+              <Pager
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                unit="bản ghi"
+                onPage={setPage}
               />
             ) : null}
-          </div>
-
-          {pagination ? (
-            <Pager
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              total={pagination.total}
-              unit="bản ghi"
-              onPage={setPage}
-            />
-          ) : null}
-        </>
-      )}
+          </>
+        )}
+      </div>
 
       <DetailDrawer
         open={Boolean(selectedLog)}

@@ -7,6 +7,7 @@ import {
   ChartEmpty,
   clampTooltipPercent,
   computeNiceTicks,
+  computeSmoothPath,
   formatCompactNumber,
   formatCompactVnd,
   formatFullVnd,
@@ -31,6 +32,11 @@ export type AreaLineChartProps = {
   secondaryFormat?: 'number' | 'vnd' | 'percent';
   showArea?: boolean;
   showDots?: boolean;
+  smooth?: boolean;
+  minimalGrid?: boolean;
+  secondarySolid?: boolean;
+  calloutBadge?: boolean;
+  defaultActiveIndex?: number | null;
   ariaLabel?: string;
   emptyMessage?: string;
   emptyDescription?: string;
@@ -48,34 +54,45 @@ function formatTooltipValue(value: number, mode: 'number' | 'vnd' | 'percent'): 
   return value.toLocaleString('vi-VN');
 }
 
+function formatBadgeValue(value: number, mode: 'number' | 'vnd' | 'percent'): string {
+  if (mode === 'vnd') return formatCompactVnd(value);
+  if (mode === 'percent') return `${Math.round(value * 10) / 10}%`;
+  return value.toLocaleString('vi-VN');
+}
+
 export function AreaLineChart({
   data,
   height = 228,
   color = CHART_PALETTE[0],
-  secondaryColor = CHART_PALETTE[1],
+  secondaryColor = CHART_PALETTE[2],
   seriesLabel = 'Giá trị',
   secondarySeriesLabel,
   valueFormat = 'number',
   secondaryFormat = 'number',
   showArea = true,
   showDots = true,
+  smooth = true,
+  minimalGrid = false,
+  secondarySolid = false,
+  calloutBadge = true,
+  defaultActiveIndex = null,
   ariaLabel = 'Biểu đồ xu hướng',
   emptyMessage,
   emptyDescription,
 }: AreaLineChartProps) {
   const gradientId = useId().replace(/:/g, '');
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const { ref, width } = useChartWidth(640, 240);
+  const { ref, width } = useChartWidth(640, 220);
 
   if (data.length === 0) {
     return <ChartEmpty message={emptyMessage} description={emptyDescription} />;
   }
 
   const hasSecondary = Boolean(secondarySeriesLabel) && data.some((d) => typeof d.secondaryValue === 'number');
-  const padTop = 18;
-  const padBottom = 30;
-  const padLeft = valueFormat === 'vnd' ? 58 : 44;
-  const padRight = hasSecondary ? 44 : 16;
+  const padTop = calloutBadge ? 34 : 18;
+  const padBottom = 28;
+  const padLeft = minimalGrid ? 14 : valueFormat === 'vnd' ? 56 : 42;
+  const padRight = minimalGrid ? 14 : hasSecondary ? 42 : 16;
 
   const plotW = Math.max(40, width - padLeft - padRight);
   const plotH = Math.max(60, height - padTop - padBottom);
@@ -95,9 +112,23 @@ export function AreaLineChart({
   const ySecondary = (value: number) =>
     padTop + plotH - (value / secondaryScale.ceiling) * plotH;
 
-  const linePath = data
-    .map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(index).toFixed(1)} ${yPrimary(point.value).toFixed(1)}`)
-    .join(' ');
+  const primaryPoints = data.map((point, index) => ({
+    x: xAt(index),
+    y: yPrimary(point.value),
+  }));
+
+  const secondaryPoints = hasSecondary
+    ? data.map((point, index) => ({
+        x: xAt(index),
+        y: ySecondary(point.secondaryValue ?? 0),
+      }))
+    : [];
+
+  const linePath = smooth
+    ? computeSmoothPath(primaryPoints, padTop, padTop + plotH)
+    : primaryPoints
+        .map((pt, index) => `${index === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+        .join(' ');
 
   const areaPath =
     count > 1
@@ -105,26 +136,31 @@ export function AreaLineChart({
       : '';
 
   const secondaryPath = hasSecondary
-    ? data
-        .map(
-          (point, index) =>
-            `${index === 0 ? 'M' : 'L'}${xAt(index).toFixed(1)} ${ySecondary(point.secondaryValue ?? 0).toFixed(1)}`
-        )
-        .join(' ')
+    ? smooth
+      ? computeSmoothPath(secondaryPoints, padTop, padTop + plotH)
+      : secondaryPoints
+          .map((pt, index) => `${index === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+          .join(' ')
     : '';
 
-  // Keep X labels crisp without overlap even on 14-day or 30-day series
-  const maxVisibleLabels = Math.max(3, Math.floor(plotW / 62));
+  const maxVisibleLabels = Math.max(3, Math.floor(plotW / 58));
   const labelStride = count > maxVisibleLabels ? Math.ceil(count / maxVisibleLabels) : 1;
 
-  const hovered = hoverIndex !== null ? data[hoverIndex] : null;
-  const hoverX = hoverIndex !== null ? xAt(hoverIndex) : 0;
-  const tooltipLeftPct = clampTooltipPercent((hoverX / width) * 100, 16, 84);
+  const safeDefaultIndex =
+    defaultActiveIndex !== null && defaultActiveIndex >= 0 && defaultActiveIndex < count
+      ? defaultActiveIndex
+      : null;
+  const activeIndex = hoverIndex !== null ? hoverIndex : safeDefaultIndex;
+  const activePoint = activeIndex !== null ? data[activeIndex] : null;
+  const activeX = activeIndex !== null ? xAt(activeIndex) : 0;
+  const activeY = activePoint ? yPrimary(activePoint.value) : 0;
+  const tooltipLeftPct = clampTooltipPercent((activeX / width) * 100, 14, 86);
+  const isPointerHovering = hoverIndex !== null;
 
   return (
     <div className="relative min-w-0 overflow-x-clip select-none" ref={ref}>
-      {hasSecondary ? (
-        <div className="mb-2 flex flex-wrap items-center gap-4 text-small text-muted">
+      {hasSecondary && !minimalGrid ? (
+        <div className="mb-2 flex flex-wrap items-center gap-4 text-[12px] text-[#64748b]">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
             <span>{seriesLabel}</span>
@@ -161,36 +197,41 @@ export function AreaLineChart({
             <stop offset="0%" stopColor={color} stopOpacity="0.22" />
             <stop offset="100%" stopColor={color} stopOpacity="0.01" />
           </linearGradient>
+          <filter id={`glow-${gradientId}`} x="-10%" y="-25%" width="120%" height="170%">
+            <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor={color} floodOpacity="0.22" />
+          </filter>
         </defs>
 
-        {ticks.map((tick, idx) => {
-          const yPos = yPrimary(tick);
-          return (
-            <g key={`y-${idx}-${tick}`}>
-              <line
-                x1={padLeft}
-                x2={width - padRight}
-                y1={yPos}
-                y2={yPos}
-                stroke="var(--rule)"
-                strokeWidth="1"
-                strokeDasharray={tick === 0 ? undefined : '3 3'}
-              />
-              <text
-                x={padLeft - 8}
-                y={yPos + 4}
-                textAnchor="end"
-                fontSize="11"
-                fill="var(--muted)"
-                className="tabular"
-              >
-                {formatAxisValue(tick, valueFormat)}
-              </text>
-            </g>
-          );
-        })}
+        {!minimalGrid
+          ? ticks.map((tick, idx) => {
+              const yPos = yPrimary(tick);
+              return (
+                <g key={`y-${idx}-${tick}`}>
+                  <line
+                    x1={padLeft}
+                    x2={width - padRight}
+                    y1={yPos}
+                    y2={yPos}
+                    stroke="#f1f5f9"
+                    strokeWidth="1"
+                    strokeDasharray={tick === 0 ? undefined : '3 3'}
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={yPos + 4}
+                    textAnchor="end"
+                    fontSize="11"
+                    fill="#64748b"
+                    className="tabular"
+                  >
+                    {formatAxisValue(tick, valueFormat)}
+                  </text>
+                </g>
+              );
+            })
+          : null}
 
-        {hasSecondary
+        {hasSecondary && !minimalGrid
           ? secondaryScale.ticks.map((tick, idx) => {
               const yPos = ySecondary(tick);
               return (
@@ -201,7 +242,7 @@ export function AreaLineChart({
                   textAnchor="start"
                   fontSize="11"
                   fill={secondaryColor}
-                  opacity={0.8}
+                  opacity={0.85}
                   className="tabular"
                 >
                   {formatAxisValue(tick, secondaryFormat)}
@@ -213,14 +254,16 @@ export function AreaLineChart({
         {data.map((point, index) => {
           const showLabel = index === 0 || index === count - 1 || index % labelStride === 0;
           if (!showLabel) return null;
+          const isCurrent = activeIndex === index;
           return (
             <text
               key={`x-${index}-${point.label}`}
               x={xAt(index)}
-              y={height - 8}
+              y={height - 6}
               textAnchor={index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle'}
               fontSize="11"
-              fill="var(--muted)"
+              fontWeight={isCurrent ? 700 : 500}
+              fill={isCurrent ? '#1e293b' : '#94a3b8'}
               className="tabular"
             >
               {point.label}
@@ -230,100 +273,144 @@ export function AreaLineChart({
 
         {showArea && areaPath ? <path d={areaPath} fill={`url(#area-${gradientId})`} /> : null}
 
-        {count > 1 ? (
-          <path
-            d={linePath}
-            fill="none"
-            stroke={color}
-            strokeWidth="2.25"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        ) : null}
-
         {hasSecondary && count > 1 ? (
           <path
             d={secondaryPath}
             fill="none"
             stroke={secondaryColor}
-            strokeWidth="2"
-            strokeDasharray="4 3"
+            strokeWidth={secondarySolid ? 2.5 : 2}
+            strokeDasharray={secondarySolid ? undefined : '4 3'}
             strokeLinejoin="round"
             strokeLinecap="round"
+            opacity={secondarySolid ? 0.85 : 0.9}
           />
         ) : null}
 
-        {showDots && count <= 20
+        {count > 1 ? (
+          <path
+            d={linePath}
+            fill="none"
+            stroke={color}
+            strokeWidth={minimalGrid ? 3 : 2.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            filter={minimalGrid ? `url(#glow-${gradientId})` : undefined}
+          />
+        ) : null}
+
+        {showDots && !minimalGrid && count <= 20
           ? data.map((point, index) => (
               <circle
                 key={`dot-${index}`}
                 cx={xAt(index)}
                 cy={yPrimary(point.value)}
-                r={hoverIndex === index ? 4.5 : count === 1 ? 5 : 2.75}
-                fill={hoverIndex === index ? color : 'var(--sheet)'}
+                r={activeIndex === index ? 5 : count === 1 ? 5 : 2.75}
+                fill="#ffffff"
                 stroke={color}
-                strokeWidth="2"
+                strokeWidth={activeIndex === index ? 3 : 2}
               />
             ))
           : null}
 
-        {hoverIndex !== null && hovered ? (
+        {activeIndex !== null && activePoint ? (
           <g>
-            <line
-              x1={hoverX}
-              x2={hoverX}
-              y1={padTop}
-              y2={padTop + plotH}
-              stroke="var(--control)"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
-            <circle
-              cx={hoverX}
-              cy={yPrimary(hovered.value)}
-              r="5"
-              fill={color}
-              stroke="var(--sheet)"
-              strokeWidth="2"
-            />
-            {hasSecondary && typeof hovered.secondaryValue === 'number' ? (
-              <circle
-                cx={hoverX}
-                cy={ySecondary(hovered.secondaryValue)}
-                r="4.5"
-                fill={secondaryColor}
-                stroke="var(--sheet)"
-                strokeWidth="2"
+            {isPointerHovering ? (
+              <line
+                x1={activeX}
+                x2={activeX}
+                y1={padTop}
+                y2={padTop + plotH}
+                stroke="#e2e8f0"
+                strokeWidth="1"
+                strokeDasharray="3 3"
               />
             ) : null}
+            {hasSecondary && typeof activePoint.secondaryValue === 'number' ? (
+              <circle
+                cx={activeX}
+                cy={ySecondary(activePoint.secondaryValue)}
+                r="4.5"
+                fill="#ffffff"
+                stroke={secondaryColor}
+                strokeWidth="2.75"
+              />
+            ) : null}
+            <circle
+              cx={activeX}
+              cy={activeY}
+              r="6"
+              fill="#ffffff"
+              stroke={color}
+              strokeWidth="3.5"
+            />
           </g>
         ) : null}
       </svg>
 
-      {hoverIndex !== null && hovered ? (
-        <div
-          className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-control border border-border bg-sheet px-2.5 py-1.5 text-small shadow-sm"
-          style={{ left: `${tooltipLeftPct}%` }}
-        >
-          <p className="font-semibold text-ink">
-            {hovered.label}
-            {hovered.sublabel ? <span className="ml-1 font-normal text-muted">· {hovered.sublabel}</span> : null}
-          </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-ink">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-            <span className="text-muted">{seriesLabel}:</span>
-            <span className="font-semibold tabular">{formatTooltipValue(hovered.value, valueFormat)}</span>
-          </p>
-          {hasSecondary && typeof hovered.secondaryValue === 'number' ? (
-            <p className="mt-0.5 flex items-center gap-1.5 text-ink">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: secondaryColor }} />
-              <span className="text-muted">{secondarySeriesLabel}:</span>
-              <span className="font-semibold tabular">
-                {formatTooltipValue(hovered.secondaryValue, secondaryFormat)}
+      {activeIndex !== null && activePoint ? (
+        calloutBadge && !isPointerHovering ? (
+          <div
+            className="pointer-events-none absolute z-10 -translate-x-1/2"
+            style={{
+              left: `${tooltipLeftPct}%`,
+              top: `${Math.max(0, activeY - 34)}px`,
+            }}
+          >
+            <div className="relative rounded-lg bg-[#f97316] px-2.5 py-1 text-[11px] font-bold leading-none text-white tabular shadow-[0_6px_16px_rgba(249,115,22,0.32)]">
+              {formatBadgeValue(activePoint.value, valueFormat)}
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#f97316]"
+              />
+            </div>
+          </div>
+        ) : calloutBadge && isPointerHovering && !hasSecondary && !activePoint.sublabel ? (
+          <div
+            className="pointer-events-none absolute z-10 -translate-x-1/2"
+            style={{
+              left: `${tooltipLeftPct}%`,
+              top: `${Math.max(0, activeY - 38)}px`,
+            }}
+          >
+            <div className="relative rounded-lg bg-[#f97316] px-2.5 py-1 text-[11px] font-bold leading-tight text-white tabular shadow-[0_8px_18px_rgba(249,115,22,0.35)] whitespace-nowrap">
+              <span className="opacity-85">{activePoint.label} · </span>
+              {formatTooltipValue(activePoint.value, valueFormat)}
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#f97316]"
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12px] shadow-[0_12px_28px_rgba(15,23,42,0.12)]"
+            style={{ left: `${tooltipLeftPct}%` }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-[#1e293b]">{activePoint.label}</span>
+              <span className="rounded-md bg-[#f97316] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular">
+                {formatBadgeValue(activePoint.value, valueFormat)}
               </span>
+            </div>
+            <p className="mt-1 flex items-center gap-1.5 whitespace-nowrap text-[#1e293b]">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+              <span className="text-[#64748b]">{seriesLabel}:</span>
+              <span className="font-semibold tabular">{formatTooltipValue(activePoint.value, valueFormat)}</span>
             </p>
-          ) : null}
-        </div>
+            {hasSecondary && typeof activePoint.secondaryValue === 'number' ? (
+              <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[#1e293b]">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: secondaryColor }} />
+                <span className="text-[#64748b]">{secondarySeriesLabel}:</span>
+                <span className="font-semibold tabular">
+                  {formatTooltipValue(activePoint.secondaryValue, secondaryFormat)}
+                </span>
+              </p>
+            ) : null}
+            {activePoint.sublabel ? (
+              <p className="mt-0.5 text-[11px] text-[#64748b]">{activePoint.sublabel}</p>
+            ) : null}
+          </div>
+        )
       ) : null}
     </div>
   );

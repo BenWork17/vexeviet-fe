@@ -41,7 +41,7 @@ export function RatingGauge({
           <path
             d="M 18 78 A 60 60 0 0 1 138 78"
             fill="none"
-            stroke="var(--raised)"
+            stroke="#f5f3f0"
             strokeWidth={strokeWidth}
             strokeLinecap="round"
           />
@@ -95,7 +95,7 @@ export function SegmentedProgressBar({
   return (
     <div className="space-y-3">
       <div
-        className="flex h-3 w-full overflow-hidden rounded-full bg-raised"
+        className="flex h-3 w-full overflow-hidden rounded-full bg-[#f5f3f0]"
         role="img"
         aria-label="Thanh phân bổ tỷ lệ"
       >
@@ -132,8 +132,8 @@ export function SegmentedProgressBar({
               onPointerEnter={() => setHoverId(item.id)}
               onPointerLeave={() => setHoverId(null)}
               className={clsx(
-                'rounded-control border border-rule px-2.5 py-2 transition-colors duration-[120ms]',
-                isHovered ? 'bg-active' : 'bg-raised/40'
+                'rounded-xl border border-[#f1f5f9] px-3 py-2 transition-colors duration-[120ms]',
+                isHovered ? 'bg-[#fff7ed]' : 'bg-[#faf9f7]'
               )}
             >
               <div className="flex items-center gap-1.5">

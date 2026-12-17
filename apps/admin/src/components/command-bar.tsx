@@ -299,15 +299,15 @@ export function CommandBar({
         type="button"
         aria-label="Đóng thanh tìm kiếm nhanh"
         onClick={onClose}
-        className="absolute inset-0 bg-ink/30"
+        className="absolute inset-0 bg-ink/35 backdrop-blur-[2px]"
       />
 
-      <div className="relative z-10 w-full max-w-[560px] overflow-hidden rounded-sheet border border-border bg-sheet shadow-2xl">
-        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
+      <div className="relative z-10 w-full max-w-[560px] overflow-hidden rounded-[20px] border border-border/70 bg-sheet shadow-[0_24px_64px_-12px_rgba(15,23,42,0.22)]">
+        <div className="flex items-center gap-3 border-b border-rule px-4 py-3.5">
           {searching ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
           ) : (
-            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            <Search className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
           )}
           <input
             ref={inputRef}
@@ -330,19 +330,19 @@ export function CommandBar({
             }}
             placeholder="Nhập tên trang, mã vé VXV…, tên tuyến hoặc SĐT…"
             aria-label="Tìm nhanh trang quản lý, mã vé, tuyến xe hoặc người dùng"
-            className="h-7 min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-muted focus:outline-none"
+            className="h-7 min-w-0 flex-1 bg-transparent text-[14px] font-medium text-ink placeholder:text-muted focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-control text-muted hover:bg-active hover:text-ink"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-active hover:text-accent-ink"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2">
+        <div className="max-h-[60vh] overflow-y-auto p-2.5">
           {renderedGroups.length === 0 ? (
             <p className="px-3 py-8 text-center text-[13px] text-muted">
               Không tìm thấy trang hoặc dữ liệu phù hợp.
@@ -351,8 +351,8 @@ export function CommandBar({
             renderedGroups.map((group) => {
               const groupOptions = options.filter((opt) => opt.group === group);
               return (
-                <div key={group} className="mb-2 last:mb-0">
-                  <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                <div key={group} className="mb-2.5 last:mb-0">
+                  <p className="px-3 pb-1.5 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-subtle">
                     {groupLabels[group]}
                   </p>
                   <ul role="listbox" className="space-y-0.5">
@@ -367,13 +367,22 @@ export function CommandBar({
                             onMouseEnter={() => setActiveIndex(flatIndex)}
                             onClick={() => handleSelect(opt)}
                             className={clsx(
-                              'flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-left transition-colors duration-[100ms]',
-                              isActive ? 'bg-active text-ink' : 'text-ink hover:bg-raised'
+                              'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-100',
+                              isActive
+                                ? 'bg-active text-ink ring-1 ring-accent/25'
+                                : 'text-ink hover:bg-raised'
                             )}
                           >
-                            <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                            <span
+                              className={clsx(
+                                'grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors',
+                                isActive ? 'bg-sheet text-accent shadow-xs' : 'bg-raised text-muted'
+                              )}
+                            >
+                              <Icon className="h-4 w-4" aria-hidden="true" />
+                            </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-semibold">
+                              <span className="block truncate text-[13.5px] font-bold">
                                 {opt.title}
                               </span>
                               {opt.subtitle ? (
@@ -383,11 +392,22 @@ export function CommandBar({
                               ) : null}
                             </span>
                             {opt.badge ? (
-                              <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] font-semibold text-muted">
+                              <span
+                                className={clsx(
+                                  'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                                  isActive ? 'bg-sheet text-accent-ink' : 'bg-raised text-muted'
+                                )}
+                              >
                                 {opt.badge}
                               </span>
                             ) : null}
-                            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                            <ArrowRight
+                              className={clsx(
+                                'h-3.5 w-3.5 shrink-0 transition-colors',
+                                isActive ? 'text-accent' : 'text-subtle'
+                              )}
+                              aria-hidden="true"
+                            />
                           </button>
                         </li>
                       );
@@ -399,14 +419,14 @@ export function CommandBar({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule bg-raised/60 px-4 py-2 text-[11px] text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule bg-raised/70 px-4 py-2.5 text-[11.5px] text-muted">
           <div className="flex items-center gap-3">
             <span>↑↓ Di chuyển</span>
             <span>Enter Mở</span>
             <span>Esc Đóng</span>
           </div>
           {lookupError ? (
-            <span className="text-warning">Một số kết quả tra cứu trực tiếp tạm không khả dụng</span>
+            <span className="font-semibold text-warning">Một số kết quả tra cứu trực tiếp tạm không khả dụng</span>
           ) : (
             <span>Hỗ trợ tra cứu mã vé VXV, tuyến xe, SĐT</span>
           )}

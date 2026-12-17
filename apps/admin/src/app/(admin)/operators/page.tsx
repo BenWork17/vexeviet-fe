@@ -227,120 +227,122 @@ export default function OperatorsPage() {
         </div>
       </AnalyticsSection>
 
-      <Toolbar>
-        <SearchField placeholder="Tìm nhà xe, email liên hệ…" value={query} onChange={setQuery} />
-        <span className="text-small text-muted">
-          {pagination ? `${pagination.total} nhà xe` : listApi.loading ? 'Đang tải…' : '—'}
-        </span>
-      </Toolbar>
+      <div className="mt-5 border-t border-rule pt-1">
+        <Toolbar>
+          <SearchField placeholder="Tìm nhà xe, email liên hệ…" value={query} onChange={setQuery} />
+          <span className="text-small text-muted">
+            {pagination ? `${pagination.total} nhà xe` : listApi.loading ? 'Đang tải…' : '—'}
+          </span>
+        </Toolbar>
 
-      {listApi.error ? (
-        <ErrorState
-          message={listApi.error.message}
-          code={listApi.error.code}
-          status={listApi.status}
-          details={listApi.error.details}
-          onRetry={listApi.reload}
-        />
-      ) : listApi.loading ? (
-        <LoadingRows />
-      ) : (
-        <>
-          <div className="relative mt-4 overflow-x-auto">
-            <table className="w-full min-w-[880px] table-fixed border-collapse">
-              <thead>
-                <tr>
-                  <th className={`${thClass} w-[24%]`}>Nhà xe</th>
-                  <th className={`${thClass} w-[22%]`}>Liên hệ</th>
-                  <th className={`${thNumberClass} w-[12%]`}>Tuyến đang mở</th>
-                  <th className={`${thNumberClass} w-[13%]`}>Booking tháng</th>
-                  <th className={`${thClass} w-[12%]`}>Trạng thái</th>
-                  <th className={`${thClass} w-[10%]`}>Tham gia</th>
-                  <th className={`${thClass} w-[132px]`}>
-                    <span className="sr-only">Hành động</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((operator) => {
-                  const mark = accountMark(operator.status);
-                  const avatarSrc = resolveMediaUrl(operator.operatorAvatarUrl ?? operator.avatarUrl);
-                  return (
-                    <tr
-                      key={operator.id}
-                      onClick={() => setSelectedOperator(operator)}
-                      className="cursor-pointer transition-colors duration-[120ms] hover:bg-raised"
-                    >
-                      <td className={`${tdClass} truncate font-semibold`}>
-                        <span className="inline-flex items-center gap-2.5">
-                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-rule bg-raised text-[11px] font-bold text-ink">
-                            {avatarSrc ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={avatarSrc} alt={operator.name} className="h-full w-full object-cover" />
-                            ) : (
-                              operator.name.substring(0, 2).toUpperCase()
-                            )}
+        {listApi.error ? (
+          <ErrorState
+            message={listApi.error.message}
+            code={listApi.error.code}
+            status={listApi.status}
+            details={listApi.error.details}
+            onRetry={listApi.reload}
+          />
+        ) : listApi.loading ? (
+          <LoadingRows />
+        ) : (
+          <>
+            <div className="relative mt-4 overflow-x-auto">
+              <table className="w-full min-w-[880px] table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    <th className={`${thClass} w-[24%]`}>Nhà xe</th>
+                    <th className={`${thClass} w-[22%]`}>Liên hệ</th>
+                    <th className={`${thNumberClass} w-[12%]`}>Tuyến đang mở</th>
+                    <th className={`${thNumberClass} w-[13%]`}>Booking tháng</th>
+                    <th className={`${thClass} w-[12%]`}>Trạng thái</th>
+                    <th className={`${thClass} w-[10%]`}>Tham gia</th>
+                    <th className={`${thClass} w-[138px]`}>
+                      <span className="sr-only">Hành động</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((operator) => {
+                    const mark = accountMark(operator.status);
+                    const avatarSrc = resolveMediaUrl(operator.operatorAvatarUrl ?? operator.avatarUrl);
+                    return (
+                      <tr
+                        key={operator.id}
+                        onClick={() => setSelectedOperator(operator)}
+                        className="cursor-pointer transition-colors duration-[120ms] hover:bg-active/60"
+                      >
+                        <td className={`${tdClass} truncate font-semibold`}>
+                          <span className="inline-flex items-center gap-2.5">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-rule bg-active text-[11px] font-bold text-accent">
+                              {avatarSrc ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={avatarSrc} alt={operator.name} className="h-full w-full object-cover" />
+                              ) : (
+                                operator.name.substring(0, 2).toUpperCase()
+                              )}
+                            </span>
+                            <span className="truncate">{operator.name}</span>
                           </span>
-                          <span className="truncate">{operator.name}</span>
-                        </span>
-                      </td>
-                      <td className={`${tdClass} truncate text-muted`}>{operator.contactEmail}</td>
-                      <td className={tdNumberClass}>{operator.activeRoutes}</td>
-                      <td className={tdNumberClass}>{operator.monthlyBookings}</td>
-                      <td className={tdClass}>
-                        <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
-                      </td>
-                      <td className={`${tdClass} tabular text-muted`}>{formatDate(operator.createdAt)}</td>
-                      <td className={`${tdClass} text-right`}>
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedOperator(operator);
-                            }}
-                            aria-label={`Xem chi tiết ${operator.name}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-sheet px-2 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:bg-active"
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            Xem
-                          </button>
-                          <Link
-                            href={`/operator-images?operatorId=${operator.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-sheet px-2 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:bg-active"
-                            title={`Quản lý ảnh cho ${operator.name}`}
-                          >
-                            <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                            Ảnh
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className={`${tdClass} truncate text-muted`}>{operator.contactEmail}</td>
+                        <td className={tdNumberClass}>{operator.activeRoutes}</td>
+                        <td className={tdNumberClass}>{operator.monthlyBookings}</td>
+                        <td className={tdClass}>
+                          <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
+                        </td>
+                        <td className={`${tdClass} tabular text-muted`}>{formatDate(operator.createdAt)}</td>
+                        <td className={`${tdClass} text-right`}>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedOperator(operator);
+                              }}
+                              aria-label={`Xem chi tiết ${operator.name}`}
+                              className="inline-flex h-7 items-center gap-1 rounded-xl border border-border bg-raised px-2.5 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:border-accent/40 hover:bg-active hover:text-accent"
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              Xem
+                            </button>
+                            <Link
+                              href={`/operator-images?operatorId=${operator.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex h-7 items-center gap-1 rounded-xl border border-border bg-raised px-2.5 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:border-accent/40 hover:bg-active hover:text-accent"
+                              title={`Quản lý ảnh cho ${operator.name}`}
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              Ảnh
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
-            {rows.length === 0 ? (
-              <EmptyState
-                title="Không có nhà xe nào khớp bộ lọc"
-                description="Xoá từ khoá tìm kiếm để xem toàn bộ nhà xe đối tác."
+              {rows.length === 0 ? (
+                <EmptyState
+                  title="Không có nhà xe nào khớp bộ lọc"
+                  description="Xoá từ khoá tìm kiếm để xem toàn bộ nhà xe đối tác."
+                />
+              ) : null}
+            </div>
+
+            {pagination ? (
+              <Pager
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                unit="nhà xe"
+                onPage={setPage}
               />
             ) : null}
-          </div>
-
-          {pagination ? (
-            <Pager
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              total={pagination.total}
-              unit="nhà xe"
-              onPage={setPage}
-            />
-          ) : null}
-        </>
-      )}
+          </>
+        )}
+      </div>
 
       <OperatorDetailDrawer
         operator={selectedOperator}

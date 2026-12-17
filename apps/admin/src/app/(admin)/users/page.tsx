@@ -151,127 +151,129 @@ export default function UsersPage() {
 
       <ListTabs label="Trạng thái người dùng" tabs={TABS} value={filter} onChange={setFilter} />
 
-      <Toolbar>
-        <SearchField placeholder="Tìm tên, email, số điện thoại…" value={query} onChange={setQuery} />
-        <div className="flex flex-wrap items-center gap-4">
-          <div role="group" aria-label="Vai trò" className="flex flex-wrap items-center gap-1">
-            {ROLE_OPTIONS.map((item) => {
-              const active = item.id === role;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setRole(item.id)}
-                  className={
-                    active
-                      ? 'h-8 rounded-control bg-active px-2.5 text-[13px] font-semibold text-ink transition-colors duration-[120ms]'
-                      : 'h-8 rounded-control px-2.5 text-[13px] text-muted transition-colors duration-[120ms] hover:text-ink'
-                  }
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+      <div className="mt-5 border-t border-rule pt-1">
+        <Toolbar>
+          <SearchField placeholder="Tìm tên, email, số điện thoại…" value={query} onChange={setQuery} />
+          <div className="flex flex-wrap items-center gap-4">
+            <div role="group" aria-label="Vai trò" className="flex flex-wrap items-center gap-1 rounded-xl bg-raised p-1">
+              {ROLE_OPTIONS.map((item) => {
+                const active = item.id === role;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRole(item.id)}
+                    className={
+                      active
+                        ? 'h-7 rounded-lg bg-sheet px-2.5 text-[12px] font-semibold text-accent shadow-xs transition-colors duration-[120ms]'
+                        : 'h-7 rounded-lg px-2.5 text-[12px] font-medium text-muted transition-colors duration-[120ms] hover:text-ink'
+                    }
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-small text-muted">
+              {pagination ? `${pagination.total} người dùng` : listApi.loading ? 'Đang tải…' : '—'}
+            </span>
           </div>
-          <span className="text-small text-muted">
-            {pagination ? `${pagination.total} người dùng` : listApi.loading ? 'Đang tải…' : '—'}
-          </span>
-        </div>
-      </Toolbar>
+        </Toolbar>
 
-      {listApi.error ? (
-        <ErrorState
-          message={listApi.error.message}
-          code={listApi.error.code}
-          status={listApi.status}
-          details={listApi.error.details}
-          onRetry={listApi.reload}
-        />
-      ) : listApi.loading ? (
-        <LoadingRows />
-      ) : (
-        <>
-          <div className="relative mt-4 overflow-x-auto">
-            <table className="w-full min-w-[880px] table-fixed border-collapse">
-              <thead>
-                <tr>
-                  <th className={`${thClass} w-[22%]`}>Người dùng</th>
-                  <th className={`${thClass} w-[24%]`}>Liên hệ</th>
-                  <th className={`${thClass} w-[12%]`}>Vai trò</th>
-                  <th className={`${thClass} w-[13%]`}>Xác minh</th>
-                  <th className={`${thClass} w-[13%]`}>Trạng thái</th>
-                  <th className={`${thClass} w-[10%]`}>Tham gia</th>
-                  <th className={`${thClass} w-[76px]`}>
-                    <span className="sr-only">Chi tiết</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((user) => {
-                  const mark = accountMark(user.status);
-                  return (
-                    <tr
-                      key={user.id}
-                      onClick={() => setSelectedUser(user)}
-                      className="cursor-pointer transition-colors duration-[120ms] hover:bg-raised"
-                    >
-                      <td className={`${tdClass} truncate font-semibold`}>{user.name}</td>
-                      <td className={tdClass}>
-                        <p className="truncate text-ink">{user.email}</p>
-                        <p className="truncate text-small tabular text-muted">
-                          {user.phone ?? <span className="text-muted">—</span>}
-                        </p>
-                      </td>
-                      <td className={`${tdClass} text-muted`}>{roleLabelShort[user.role]}</td>
-                      <td className={`${tdClass} text-muted`}>
-                        {user.isEmailVerified ? 'Email' : '—'}
-                        <span className="mx-1 text-rule">·</span>
-                        {user.isPhoneVerified ? 'SĐT' : '—'}
-                      </td>
-                      <td className={tdClass}>
-                        <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
-                      </td>
-                      <td className={`${tdClass} tabular text-muted`}>{formatDate(user.createdAt)}</td>
-                      <td className={`${tdClass} text-right`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedUser(user);
-                          }}
-                          aria-label={`Xem chi tiết ${user.name}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-sheet px-2 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:bg-active"
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xem
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {listApi.error ? (
+          <ErrorState
+            message={listApi.error.message}
+            code={listApi.error.code}
+            status={listApi.status}
+            details={listApi.error.details}
+            onRetry={listApi.reload}
+          />
+        ) : listApi.loading ? (
+          <LoadingRows />
+        ) : (
+          <>
+            <div className="relative mt-4 overflow-x-auto">
+              <table className="w-full min-w-[880px] table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    <th className={`${thClass} w-[22%]`}>Người dùng</th>
+                    <th className={`${thClass} w-[24%]`}>Liên hệ</th>
+                    <th className={`${thClass} w-[12%]`}>Vai trò</th>
+                    <th className={`${thClass} w-[13%]`}>Xác minh</th>
+                    <th className={`${thClass} w-[13%]`}>Trạng thái</th>
+                    <th className={`${thClass} w-[10%]`}>Tham gia</th>
+                    <th className={`${thClass} w-[76px]`}>
+                      <span className="sr-only">Chi tiết</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((user) => {
+                    const mark = accountMark(user.status);
+                    return (
+                      <tr
+                        key={user.id}
+                        onClick={() => setSelectedUser(user)}
+                        className="cursor-pointer transition-colors duration-[120ms] hover:bg-active/60"
+                      >
+                        <td className={`${tdClass} truncate font-semibold`}>{user.name}</td>
+                        <td className={tdClass}>
+                          <p className="truncate text-ink">{user.email}</p>
+                          <p className="truncate text-small tabular text-muted">
+                            {user.phone ?? <span className="text-muted">—</span>}
+                          </p>
+                        </td>
+                        <td className={`${tdClass} text-muted`}>{roleLabelShort[user.role]}</td>
+                        <td className={`${tdClass} text-muted`}>
+                          {user.isEmailVerified ? 'Email' : '—'}
+                          <span className="mx-1 text-rule">·</span>
+                          {user.isPhoneVerified ? 'SĐT' : '—'}
+                        </td>
+                        <td className={tdClass}>
+                          <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
+                        </td>
+                        <td className={`${tdClass} tabular text-muted`}>{formatDate(user.createdAt)}</td>
+                        <td className={`${tdClass} text-right`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedUser(user);
+                            }}
+                            aria-label={`Xem chi tiết ${user.name}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-xl border border-border bg-raised px-2.5 text-xs font-semibold text-ink transition-colors duration-[120ms] hover:border-accent/40 hover:bg-active hover:text-accent"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Xem
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
-            {rows.length === 0 ? (
-              <EmptyState
-                title="Không có người dùng nào khớp bộ lọc"
-                description="Chọn tab Tất cả, đặt vai trò về Mọi vai trò hoặc xoá từ khoá tìm kiếm."
+              {rows.length === 0 ? (
+                <EmptyState
+                  title="Không có người dùng nào khớp bộ lọc"
+                  description="Chọn tab Tất cả, đặt vai trò về Mọi vai trò hoặc xoá từ khoá tìm kiếm."
+                />
+              ) : null}
+            </div>
+
+            {pagination ? (
+              <Pager
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                unit="người dùng"
+                onPage={setPage}
               />
             ) : null}
-          </div>
-
-          {pagination ? (
-            <Pager
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              total={pagination.total}
-              unit="người dùng"
-              onPage={setPage}
-            />
-          ) : null}
-        </>
-      )}
+          </>
+        )}
+      </div>
 
       <UserDetailDrawer
         user={selectedUser}

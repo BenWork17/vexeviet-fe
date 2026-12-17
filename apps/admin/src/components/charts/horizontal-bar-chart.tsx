@@ -71,20 +71,20 @@ export function HorizontalBarChart({
             <div className="flex items-baseline justify-between gap-2 text-[13px]">
               <div className="flex min-w-0 items-center gap-2">
                 {showRank ? (
-                  <span className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded bg-active text-[11px] font-semibold tabular text-muted">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#f5f3f0] text-[11px] font-bold tabular text-[#64748b]">
                     {index + 1}
                   </span>
                 ) : null}
-                <span className="truncate font-medium text-ink" title={item.label}>
+                <span className="truncate font-semibold text-[#1e293b]" title={item.label}>
                   {item.label}
                 </span>
                 {item.badge ? (
-                  <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted">
+                  <span className="shrink-0 rounded-md bg-[#f5f3f0] px-1.5 py-0.5 text-[11px] text-[#64748b]">
                     {item.badge}
                   </span>
                 ) : null}
               </div>
-              <span className="shrink-0 text-right text-[12px] font-semibold tabular text-ink">
+              <span className="shrink-0 text-right text-[12px] font-bold tabular text-[#1e293b]">
                 {formatVal(item.value)}
                 {showPercent && total > 0 ? (
                   <span className="ml-1.5 font-normal text-muted">({formatPercent(item.value, total)})</span>
@@ -96,7 +96,7 @@ export function HorizontalBarChart({
               <p className="mt-0.5 truncate text-[11px] text-muted">{item.sublabel}</p>
             ) : null}
 
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-raised" aria-hidden="true">
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#f5f3f0]" aria-hidden="true">
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
@@ -120,14 +120,14 @@ export function HorizontalBarChart({
                 type="button"
                 onClick={() => onSelect?.(item)}
                 className={clsx(
-                  'block w-full rounded-control px-2 py-1.5 text-left transition-colors duration-[120ms]',
-                  isSelected ? 'bg-active ring-1 ring-accent/30' : 'hover:bg-raised'
+                  'block w-full rounded-xl px-2.5 py-1.5 text-left transition-colors duration-[120ms]',
+                  isSelected ? 'bg-[#fff7ed] ring-1 ring-[#f97316]/35' : 'hover:bg-[#f5f3f0]'
                 )}
               >
                 {content}
               </button>
             ) : (
-              <div className="rounded-control px-1 py-1 transition-colors duration-[120ms] hover:bg-raised/70">
+              <div className="rounded-xl px-1.5 py-1 transition-colors duration-[120ms] hover:bg-[#f5f3f0]/70">
                 {content}
               </div>
             )}

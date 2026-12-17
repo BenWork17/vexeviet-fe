@@ -266,138 +266,140 @@ export default function ReviewsPage() {
         onChange={setRepliedFilter}
       />
 
-      <Toolbar>
-        <SearchField
-          placeholder="Tìm mã booking, tên khách, nội dung…"
-          value={query}
-          onChange={setQuery}
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-small text-muted">
-            {pagination ? `${pagination.total} đánh giá` : listApi.loading ? 'Đang tải…' : '—'}
-          </span>
-          <SortSelect label="Số sao" value={ratingFilter} options={RATING_OPTIONS} onChange={setRatingFilter} />
-          <SortSelect label="Sắp xếp" value={sort} options={SORTS} onChange={setSort} />
-        </div>
-      </Toolbar>
-
-      {listApi.error ? (
-        <ErrorState
-          message={listApi.error.message}
-          code={listApi.error.code}
-          status={listApi.status}
-          details={listApi.error.details}
-          onRetry={listApi.reload}
-        />
-      ) : listApi.loading ? (
-        <LoadingRows label="Đang tải danh sách đánh giá…" />
-      ) : rows.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState
-            title="Chưa có đánh giá nào khớp bộ lọc"
-            description="Thử xóa từ khóa tìm kiếm hoặc chọn lại trạng thái phản hồi / số sao."
+      <div className="mt-5 border-t border-rule pt-1">
+        <Toolbar>
+          <SearchField
+            placeholder="Tìm mã booking, tên khách, nội dung…"
+            value={query}
+            onChange={setQuery}
           />
-        </div>
-      ) : (
-        <>
-          <div className="mt-4 divide-y divide-rule border-t border-rule">
-            {rows.map((review) => {
-              const isEditing = replyingId === review.id;
-              const hasReply = Boolean(review.operatorReply);
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-small text-muted">
+              {pagination ? `${pagination.total} đánh giá` : listApi.loading ? 'Đang tải…' : '—'}
+            </span>
+            <SortSelect label="Số sao" value={ratingFilter} options={RATING_OPTIONS} onChange={setRatingFilter} />
+            <SortSelect label="Sắp xếp" value={sort} options={SORTS} onChange={setSort} />
+          </div>
+        </Toolbar>
 
-              return (
-                <article key={review.id} className="py-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-ink">{review.reviewerName}</span>
-                        <StarRow rating={review.rating} />
-                        <StatusPill tone={hasReply ? 'positive' : 'warning'}>
-                          {hasReply ? 'Đã phản hồi' : 'Chờ phản hồi'}
-                        </StatusPill>
-                        {review.status === 'HIDDEN' ? <StatusPill tone="neutral">Đã ẩn</StatusPill> : null}
+        {listApi.error ? (
+          <ErrorState
+            message={listApi.error.message}
+            code={listApi.error.code}
+            status={listApi.status}
+            details={listApi.error.details}
+            onRetry={listApi.reload}
+          />
+        ) : listApi.loading ? (
+          <LoadingRows label="Đang tải danh sách đánh giá…" />
+        ) : rows.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              title="Chưa có đánh giá nào khớp bộ lọc"
+              description="Thử xóa từ khóa tìm kiếm hoặc chọn lại trạng thái phản hồi / số sao."
+            />
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 divide-y divide-rule border-t border-rule">
+              {rows.map((review) => {
+                const isEditing = replyingId === review.id;
+                const hasReply = Boolean(review.operatorReply);
+
+                return (
+                  <article key={review.id} className="py-4">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink">{review.reviewerName}</span>
+                          <StarRow rating={review.rating} />
+                          <StatusPill tone={hasReply ? 'positive' : 'warning'}>
+                            {hasReply ? 'Đã phản hồi' : 'Chờ phản hồi'}
+                          </StatusPill>
+                          {review.status === 'HIDDEN' ? <StatusPill tone="neutral">Đã ẩn</StatusPill> : null}
+                        </div>
+                        <p className="mt-1 text-small text-muted">
+                          Mã vé <span className="font-mono text-ink">{review.bookingCode}</span>
+                          {review.route ? ` · ${review.route.fromCity} → ${review.route.toCity}` : ''}
+                          {review.tripDate ? ` · Khởi hành ${formatDateTime(review.tripDate)}` : ''}
+                        </p>
                       </div>
-                      <p className="mt-1 text-small text-muted">
-                        Mã vé <span className="font-mono text-ink">{review.bookingCode}</span>
-                        {review.route ? ` · ${review.route.fromCity} → ${review.route.toCity}` : ''}
-                        {review.tripDate ? ` · Khởi hành ${formatDateTime(review.tripDate)}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      <time dateTime={review.createdAt} className="text-small tabular text-muted">
-                        {formatDateTime(review.createdAt)}
-                      </time>
-                      {!isEditing ? (
-                        <Button
-                          tone={hasReply ? 'secondary' : 'primary'}
-                          size="sm"
-                          onClick={() => openReplyBox(review)}
-                        >
-                          <MessageSquareReply className="h-3.5 w-3.5" aria-hidden="true" />
-                          {hasReply ? 'Sửa phản hồi' : 'Trả lời'}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {review.comment ? (
-                    <p className="mt-2.5 whitespace-pre-line text-[13px] leading-5 text-ink">
-                      {review.comment}
-                    </p>
-                  ) : (
-                    <p className="mt-2.5 text-[13px] italic text-muted">
-                      Khách hàng không để lại nhận xét văn bản.
-                    </p>
-                  )}
-
-                  {hasReply && !isEditing ? (
-                    <div className="mt-3 rounded-card border border-border bg-raised px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-small font-semibold text-ink">
-                          <MessageSquareReply className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                          Phản hồi của nhà xe
-                        </span>
-                        {review.repliedAt ? (
-                          <span className="text-small tabular text-muted">
-                            {formatDateTime(review.repliedAt)}
-                          </span>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <time dateTime={review.createdAt} className="text-small tabular text-muted">
+                          {formatDateTime(review.createdAt)}
+                        </time>
+                        {!isEditing ? (
+                          <Button
+                            tone={hasReply ? 'secondary' : 'primary'}
+                            size="sm"
+                            onClick={() => openReplyBox(review)}
+                          >
+                            <MessageSquareReply className="h-3.5 w-3.5" aria-hidden="true" />
+                            {hasReply ? 'Sửa phản hồi' : 'Trả lời'}
+                          </Button>
                         ) : null}
                       </div>
-                      <p className="mt-1 whitespace-pre-line text-[13px] leading-5 text-ink">
-                        {review.operatorReply}
-                      </p>
                     </div>
-                  ) : null}
 
-                  {isEditing ? (
-                    <ReviewReplyEditor
-                      reviewId={review.id}
-                      rating={review.rating}
-                      hasReply={hasReply}
-                      value={replyDraft}
-                      error={replyError}
-                      submitting={replySubmitting}
-                      onChange={setReplyDraft}
-                      onCancel={closeReplyBox}
-                      onSubmit={() => void handleSubmitReply(review.id)}
-                    />
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
+                    {review.comment ? (
+                      <p className="mt-2.5 whitespace-pre-line text-[13px] leading-5 text-ink">
+                        {review.comment}
+                      </p>
+                    ) : (
+                      <p className="mt-2.5 text-[13px] italic text-muted">
+                        Khách hàng không để lại nhận xét văn bản.
+                      </p>
+                    )}
 
-          {pagination ? (
-            <Pager
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              total={pagination.total}
-              unit="đánh giá"
-              onPage={setPage}
-            />
-          ) : null}
-        </>
-      )}
+                    {hasReply && !isEditing ? (
+                      <div className="mt-3 rounded-2xl border border-border/60 bg-raised px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-small font-semibold text-ink">
+                            <MessageSquareReply className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                            Phản hồi của nhà xe
+                          </span>
+                          {review.repliedAt ? (
+                            <span className="text-small tabular text-muted">
+                              {formatDateTime(review.repliedAt)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 whitespace-pre-line text-[13px] leading-5 text-ink">
+                          {review.operatorReply}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    {isEditing ? (
+                      <ReviewReplyEditor
+                        reviewId={review.id}
+                        rating={review.rating}
+                        hasReply={hasReply}
+                        value={replyDraft}
+                        error={replyError}
+                        submitting={replySubmitting}
+                        onChange={setReplyDraft}
+                        onCancel={closeReplyBox}
+                        onSubmit={() => void handleSubmitReply(review.id)}
+                      />
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+
+            {pagination ? (
+              <Pager
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                unit="đánh giá"
+                onPage={setPage}
+              />
+            ) : null}
+          </>
+        )}
+      </div>
     </>
   );
 }
