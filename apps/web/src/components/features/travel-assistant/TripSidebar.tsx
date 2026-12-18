@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@vexeviet/ui';
 import type { PlannerTab } from './types';
+import { resolveBusProvinceName } from './data/city-guides';
 import { formatMoney } from './utils/itinerary-helpers';
 import {
   buildBusSearchUrl,
@@ -87,10 +88,11 @@ export function TripSidebar({
   } = planner;
 
   const resolvedDestination = destination || guide.provinceName || guide.center;
-  const busSearchUrl = buildBusSearchUrl(origin, resolvedDestination, departureDate);
+  const bookingDestination = resolveBusProvinceName(resolvedDestination);
+  const busSearchUrl = buildBusSearchUrl(origin, bookingDestination, departureDate);
   const roundTripBusSearchUrl = buildRoundTripBusSearchUrl(
     origin,
-    resolvedDestination,
+    bookingDestination,
     departureDate,
     dayCount,
   );
@@ -139,6 +141,7 @@ export function TripSidebar({
       <div className="tm-rail-scroll">
         {activeTab === 'discover' && (
           <TripDiscoverTab
+            key={guide.center}
             guide={guide}
             filteredPlaces={filteredPlaces}
             selectedIds={selectedIds}

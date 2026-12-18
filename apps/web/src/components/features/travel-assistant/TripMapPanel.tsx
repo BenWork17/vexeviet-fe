@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import {
   Map as MapIcon,
   Mountain,
@@ -152,8 +152,24 @@ export function TripMapPanel({
   const [useFallbackStyle, setUseFallbackStyle] = useState(false);
   const [is3D, setIs3D] = useState(false);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [showSelectedOnly, setShowSelectedOnly] = useState(false);
+
+  // Reset selected-only filter when switching destination city
+  useEffect(() => {
+    setShowSelectedOnly(false);
+  }, [guide.center]);
 
   const activeBasemap = useMemo(() => getBasemapById(mapStyleId), [mapStyleId]);
+
+  const displayedPlaces = useMemo(() => {
+    if (!showSelectedOnly) return guide.places;
+    const selectedSet = new Set(selectedIds);
+    return guide.places.filter(
+      (place) => selectedSet.has(place.id) || selectedPlace?.id === place.id,
+    );
+  }, [guide.places, selectedIds, selectedPlace?.id, showSelectedOnly]);
+
+  const isDenseMap = displayedPlaces.length > 20;
 
   const resolvedMapStyles = useMemo(() => {
     const chosen =
@@ -265,7 +281,7 @@ export function TripMapPanel({
           </MapMarker>
 
           {/* Color-coded Category Landmark Markers */}
-          {guide.places.map((place) => {
+          {displayedPlaces.map((place) => {
             const selected = selectedIds.includes(place.id);
             const dayMeta = selectedPlaceDayMeta.get(place.id);
             const catTheme = CATEGORY_THEMES[place.category];
@@ -290,8 +306,10 @@ export function TripMapPanel({
                     aria-label={`${place.name} (${catTheme.shortLabel})${selected ? ' — đã thêm vào lịch' : ''}`}
                     className={cn(
                       'tm-pin',
+                      isDenseMap && 'is-dense',
                       selected && 'is-selected',
                       simulationActive && 'is-simulating',
+                      isHovered && 'is-hovered',
                       (isHovered || isFocused) && 'is-highlighted',
                       isDimmed && 'is-dimmed',
                     )}
@@ -307,7 +325,7 @@ export function TripMapPanel({
                       {dayMeta ? (
                         <span className="tm-pin-order">{dayMeta.order}</span>
                       ) : (
-                        <CategoryIcon category={place.category} size={14} />
+                        <CategoryIcon category={place.category} size={isDenseMap ? 12 : 14} />
                       )}
                     </span>
                     {dayMeta && (
@@ -322,7 +340,7 @@ export function TripMapPanel({
                 </MarkerContent>
 
                 {!compactMap && selectedPlace?.id !== place.id && (
-                  <MarkerTooltip offset={24} className="tm-hover-tooltip">
+                  <MarkerTooltip offset={28} className="tm-hover-tooltip">
                     <div className="tm-tooltip-card">
                       <div className="tm-tooltip-thumb">
                         <LandmarkImage
@@ -536,37 +554,63 @@ export function TripMapPanel({
           </div>
         </div>
 
-        {/* BOTTOM-RIGHT INTERACTIVE CATEGORY LEGEND */}
+        {/* BOTTOM-RIGHT INTERACTIVE CATEGORY LEGEND & PIN SCOPE TOGGLE */}
         <div className="tm-hud-card tm-hud-legend" aria-label="Chú giải màu sắc địa điểm">
-          <button
-            type="button"
-            onClick={() => onChangeCategoryFilter('all')}
-            aria-pressed={categoryFilter === 'all'}
-            className={cn('tm-legend-chip', categoryFilter === 'all' && 'is-active')}
-          >
-            Tất cả ({guide.places.length})
-          </button>
-          {presentCategories.map(({ theme, count }) => {
-            const active = categoryFilter === theme.id;
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                onClick={() => onChangeCategoryFilter(active ? 'all' : theme.id)}
-                aria-pressed={active}
-                className={cn('tm-legend-chip', active && 'is-active')}
-                style={{ '--tm-cat-color': theme.color } as CSSProperties}
-              >
-                <span
-                  className="tm-legend-dot"
-                  style={{ backgroundColor: theme.color }}
-                  aria-hidden="true"
-                />
-                <span>{theme.shortLabel}</span>
-                <span className="tm-legend-count">{count}</span>
-              </button>
-            );
-          })}
+          <div className="tm-legend-scope" role="group" aria-label="Phạm vi hiển thị ghim trên bản đồ">
+            <button
+              type="button"
+              onClick={() => {
+                setShowSelectedOnly(false);
+                onChangeCategoryFilter('all');
+              }}
+              aria-pressed={!showSelectedOnly && categoryFilter === 'all'}
+              className={cn(
+                'tm-legend-chip tm-legend-chip--scope',
+                !showSelectedOnly && categoryFilter === 'all' && 'is-active',
+              )}
+              data-testid="map-pins-all-btn"
+            >
+              Tất cả ({guide.places.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSelectedOnly((prev) => !prev);
+                onChangeCategoryFilter('all');
+              }}
+              aria-pressed={showSelectedOnly}
+              className={cn(
+                'tm-legend-chip tm-legend-chip--scope',
+                showSelectedOnly && 'is-active-itinerary',
+              )}
+              data-testid="map-pins-selected-only-btn"
+              title="Thu gọn bản đồ chỉ hiển thị các điểm đã thêm vào lịch trình"
+            >
+              Chỉ lịch trình ({selectedIds.length})
+            </button>
+          </div>
+          {!showSelectedOnly &&
+            presentCategories.map(({ theme, count }) => {
+              const active = categoryFilter === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => onChangeCategoryFilter(active ? 'all' : theme.id)}
+                  aria-pressed={active}
+                  className={cn('tm-legend-chip', active && 'is-active')}
+                  style={{ '--tm-cat-color': theme.color } as CSSProperties}
+                >
+                  <span
+                    className="tm-legend-dot"
+                    style={{ backgroundColor: theme.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{theme.shortLabel}</span>
+                  <span className="tm-legend-count">{count}</span>
+                </button>
+              );
+            })}
         </div>
 
         {/* MOBILE BOTTOM SHEET PLACE DETAIL */}

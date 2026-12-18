@@ -349,9 +349,38 @@ export function MapStyleErrorGuard({
   styleKey: string;
   onStyleFallback: () => void;
 }) {
-  const { map } = useMap();
+  const { map, isLoaded } = useMap();
   const callbackRef = useRef(onStyleFallback);
   callbackRef.current = onStyleFallback;
+
+  // Replace italic glyph fonts on vector symbol layers with upright Noto Sans Regular
+  // so Vietnamese stacked diacritics (Ơ, Ồ, Ẩ, Ệ, Ử) render cleanly without clipping.
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+    const style = map.getStyle();
+    if (!style?.layers) return;
+
+    for (const layer of style.layers) {
+      if (layer.type !== 'symbol') continue;
+      const layout = layer.layout as Record<string, unknown> | undefined;
+      const textFont = layout?.['text-font'];
+      if (
+        Array.isArray(textFont) &&
+        textFont.some((font) => typeof font === 'string' && /italic/i.test(font))
+      ) {
+        try {
+          const uprightFonts = textFont.map((font) =>
+            typeof font === 'string'
+              ? font.replace(/Italic/gi, 'Regular').replace(/Regular Regular/gi, 'Regular').trim()
+              : font,
+          );
+          map.setLayoutProperty(layer.id, 'text-font', uprightFonts);
+        } catch {
+          // Ignore styles where glyph stack differs
+        }
+      }
+    }
+  }, [isLoaded, map, styleKey]);
 
   useEffect(() => {
     if (!map) return;

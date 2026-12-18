@@ -1,12 +1,23 @@
 'use client';
 
-import type { CSSProperties } from 'react';
-import { Calendar, Check, Clock, MapPin, Plus, RotateCcw, Sparkles, Star, SunMedium } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Calendar, Check, ChevronDown, Clock, MapPin, Plus, RotateCcw, Search, Sparkles, Star, SunMedium, X } from 'lucide-react';
 import { cn } from '@vexeviet/ui';
 import type { CityGuide, PlaceCategory, TravelPlace } from './types';
 import { CATEGORY_ORDER, CATEGORY_THEMES } from './data/map-styles';
 import { formatMoney, getPlaceDistrict, getPlaceRating } from './utils/itinerary-helpers';
 import { CategoryIcon, LandmarkImage } from './TripMapPrimitives';
+
+const PAGE_SIZE = 15;
+
+function normalizeSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
 
 interface TripDiscoverTabProps {
   guide: CityGuide;
@@ -37,12 +48,43 @@ export function TripDiscoverTab({
   onApplyStarter,
   onClearAll,
 }: TripDiscoverTabProps) {
-  const categoryCounts = new Map<PlaceCategory, number>();
-  guide.places.forEach((place) => {
-    categoryCounts.set(place.category, (categoryCounts.get(place.category) ?? 0) + 1);
-  });
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
-  const activeCategories = CATEGORY_ORDER.filter((cat) => (categoryCounts.get(cat) ?? 0) > 0);
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [categoryFilter, guide.center]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<PlaceCategory, number>();
+    guide.places.forEach((place) => {
+      counts.set(place.category, (counts.get(place.category) ?? 0) + 1);
+    });
+    return counts;
+  }, [guide.places]);
+
+  const activeCategories = useMemo(
+    () => CATEGORY_ORDER.filter((cat) => (categoryCounts.get(cat) ?? 0) > 0),
+    [categoryCounts],
+  );
+
+  const normalizedQuery = normalizeSearch(placeQuery);
+
+  const matchedPlaces = useMemo(() => {
+    if (!normalizedQuery) return filteredPlaces;
+    // Search across all places in the city when typing a query (respecting active category filter)
+    return filteredPlaces.filter((place) => {
+      const hay = normalizeSearch(`${place.name} ${place.description} ${getPlaceDistrict(place, guide.center)}`);
+      return hay.includes(normalizedQuery);
+    });
+  }, [filteredPlaces, guide.center, normalizedQuery]);
+
+  const isSearching = normalizedQuery.length > 0;
+  const visiblePlaces = useMemo(
+    () => (isSearching ? matchedPlaces : matchedPlaces.slice(0, visibleLimit)),
+    [isSearching, matchedPlaces, visibleLimit],
+  );
+  const remainingCount = Math.max(0, matchedPlaces.length - visiblePlaces.length);
 
   return (
     <div className="tm-discover-tab">
@@ -136,9 +178,49 @@ export function TripDiscoverTab({
         })}
       </div>
 
+      {/* Inline Place Search when city has > 8 places */}
+      {guide.places.length > 8 && (
+        <div className="tm-place-search-wrap">
+          <Search size={14} className="tm-place-search-icon" aria-hidden="true" />
+          <input
+            type="text"
+            value={placeQuery}
+            onChange={(event) => setPlaceQuery(event.target.value)}
+            placeholder={`Tìm trong ${guide.places.length} điểm tại ${guide.center}…`}
+            aria-label={`Tìm địa điểm tại ${guide.center}`}
+            className="tm-place-search-input"
+          />
+          {placeQuery && (
+            <button
+              type="button"
+              onClick={() => setPlaceQuery('')}
+              className="tm-place-search-clear"
+              aria-label="Xóa từ khóa tìm địa điểm"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Rich Photographic Place Cards */}
       <div className="tm-discover-list">
-        {filteredPlaces.map((place) => {
+        {visiblePlaces.length === 0 ? (
+          <div className="tm-empty-box">
+            Không tìm thấy địa điểm nào khớp &ldquo;{placeQuery}&rdquo;.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setPlaceQuery('');
+                onChangeCategoryFilter('all');
+              }}
+              className="font-bold text-primary underline"
+            >
+              Xem tất cả {guide.places.length} điểm
+            </button>
+          </div>
+        ) : (
+          visiblePlaces.map((place) => {
           const isSelected = selectedIds.includes(place.id);
           const dayMeta = selectedPlaceDayMeta.get(place.id);
           const theme = CATEGORY_THEMES[place.category];
@@ -244,8 +326,34 @@ export function TripDiscoverTab({
               </button>
             </article>
           );
-        })}
+        })
+        )}
       </div>
+
+      {/* Progressive Pagination for large hubs (> 15 places) */}
+      {!isSearching && remainingCount > 0 && (
+        <div className="tm-discover-pagination" data-testid="discover-pagination">
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+            className="tm-btn tm-btn--quiet tm-btn--sm flex-1"
+            data-testid="discover-load-more-btn"
+          >
+            <ChevronDown size={14} aria-hidden="true" />
+            <span>
+              Xem thêm {Math.min(PAGE_SIZE, remainingCount)} địa điểm (còn {remainingCount})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibleLimit(matchedPlaces.length)}
+            className="tm-btn tm-btn--teal-soft tm-btn--sm shrink-0"
+            data-testid="discover-show-all-btn"
+          >
+            Xem tất cả ({matchedPlaces.length})
+          </button>
+        </div>
+      )}
     </div>
   );
 }

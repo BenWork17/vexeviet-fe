@@ -10,6 +10,7 @@ import {
   ArrowLeftRight,
   Compass,
   Loader2,
+  MessageSquareText,
   Search,
   Ticket,
 } from 'lucide-react';
@@ -18,10 +19,22 @@ import { ProvinceSelect } from '@/components/ui/province-select';
 import { searchRoutes } from '@/lib/api/routes';
 import { FadeIn } from '@/components/motion';
 import {
-  QUICK_DESTINATIONS,
+  ALL_DESTINATIONS,
+  DESTINATION_REGIONS,
+  TOTAL_TOURISM_PLACES,
+  getDestinationsByRegion,
+  resolveBusProvinceName,
   resolveCityGuide,
+  resolveCityKey,
+  type QuickDestinationChip,
+  type VietnamRegionId,
 } from '@/components/features/travel-assistant/data/city-guides';
 import { buildBusSearchUrl } from '@/components/features/travel-assistant/hooks/useTripPlanner';
+import {
+  openAiChatbot,
+  syncChatbotTravelContext,
+} from '@/components/features/ai-chatbot/chatbot-events';
+import { DestinationPicker } from './DestinationPicker';
 import type { Route } from '@vexeviet/types';
 
 const TripPlanner = dynamic(
@@ -31,7 +44,10 @@ const TripPlanner = dynamic(
     loading: () => (
       <div className="tm-loading-shell" role="status" aria-live="polite">
         <div className="tm-loading-banner">
-          <Loader2 className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+          <Loader2
+            className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
           <span>Đang tải bản đồ màu sống động và công cụ lập lịch trình…</span>
         </div>
         <div className="tm-loading-grid" aria-hidden="true">
@@ -69,9 +85,10 @@ function TravelPlannerContent() {
   const paramDest = searchParams.get('destination') || searchParams.get('to');
   const paramDate = searchParams.get('departureDate') || searchParams.get('date');
 
-  const [origin, setOrigin] = useState(() => paramOrigin?.trim() || 'Huế');
+  const [origin, setOrigin] = useState(() => paramOrigin?.trim() || 'Thừa Thiên Huế');
   const [destination, setDestination] = useState(() => paramDest?.trim() || 'Đà Nẵng');
   const [departureDate, setDepartureDate] = useState(() => sanitizeDateParam(paramDate));
+  const [activeRegion, setActiveRegion] = useState<VietnamRegionId>('featured');
   const [routes, setRoutes] = useState<Route[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,22 +101,45 @@ function TravelPlannerContent() {
     if (paramDate?.trim()) setDepartureDate(sanitizeDateParam(paramDate));
   }, [paramDate, paramDest, paramOrigin]);
 
+  // Keep global Floating AI Chatbot synchronized with active /travel destination & dates
+  useEffect(() => {
+    const resolvedDest = resolveCityKey(destination) || destination;
+    syncChatbotTravelContext({
+      origin,
+      destination: resolvedDest,
+      departureDate,
+    });
+  }, [departureDate, destination, origin]);
+
   const activeGuide = resolveCityGuide(destination);
-  const directSearchUrl = buildBusSearchUrl(origin, destination, departureDate);
+  const activeGuideKey = resolveCityKey(destination) || destination;
+  const busDestinationProvince = resolveBusProvinceName(destination);
+  const busOriginProvince = resolveBusProvinceName(origin);
+  const directSearchUrl = buildBusSearchUrl(
+    busOriginProvince,
+    busDestinationProvince,
+    departureDate,
+  );
+  const regionChips = getDestinationsByRegion(activeRegion);
 
   const handleSwapRoute = () => {
     if (loading) return;
-    setOrigin(destination);
-    setDestination(origin);
+    const nextOrigin = busDestinationProvince;
+    const nextDestination = origin;
+    setOrigin(nextOrigin);
+    setDestination(nextDestination);
     setRoutes([]);
     setHasSearched(false);
     setError(null);
   };
 
-  const handleSelectQuickDestination = (destName: string, suggestedOrigin: string) => {
-    setDestination(destName);
-    if (origin.trim().toLowerCase() === destName.trim().toLowerCase()) {
-      setOrigin(suggestedOrigin);
+  const handleSelectDestinationChip = (chip: QuickDestinationChip) => {
+    setDestination(chip.guideKey);
+    if (
+      origin.trim().toLowerCase() === chip.guideKey.trim().toLowerCase() ||
+      origin.trim().toLowerCase() === chip.provinceName.trim().toLowerCase()
+    ) {
+      setOrigin(chip.suggestedOrigin);
     }
     setRoutes([]);
     setHasSearched(false);
@@ -113,8 +153,8 @@ function TravelPlannerContent() {
 
     try {
       const response = await searchRoutes({
-        origin,
-        destination,
+        origin: busOriginProvince,
+        destination: busDestinationProvince,
         departureDate,
         passengers: 1,
         page: 1,
@@ -149,10 +189,13 @@ function TravelPlannerContent() {
           <div className="min-w-0">
             <div className="tm-hero-heading-row">
               <h1 className="tm-hero-title">Bản đồ du lịch Việt Nam</h1>
-              <span className="tm-hero-pill">Lập lịch &amp; Đặt vé</span>
+              <span className="tm-hero-pill">
+                {ALL_DESTINATIONS.length} điểm đến · {TOTAL_TOURISM_PLACES.toLocaleString('vi-VN')}+ địa danh
+              </span>
             </div>
             <p className="tm-hero-subtitle">
-              Khám phá điểm đến trực quan, dựng tuyến nhiều ngày và nối thẳng chuyến xe VeXeViet.
+              Khám phá 3 miền Bắc – Trung – Nam trên bản đồ màu sắc, lập lịch nhiều ngày và nối vé
+              xe khách.
             </p>
           </div>
         </div>
@@ -193,19 +236,21 @@ function TravelPlannerContent() {
             </button>
 
             <label className="tm-hero-field">
-              <span className="tm-hero-field-label">Điểm đến</span>
-              <div className="tm-hero-province">
-                <ProvinceSelect
-                  value={destination}
-                  onValueChange={(val) => {
-                    setDestination(val);
+              <span className="tm-hero-field-label">Điểm đến du lịch</span>
+              <DestinationPicker
+                value={destination}
+                onValueChange={(nextDest, chip) => {
+                  if (chip) {
+                    handleSelectDestinationChip(chip);
+                  } else {
+                    setDestination(nextDest);
                     setRoutes([]);
                     setHasSearched(false);
-                  }}
-                  placeholder="Chọn điểm đến"
-                  disabled={loading}
-                />
-              </div>
+                  }
+                }}
+                placeholder="Tìm 59 tỉnh/thành…"
+                disabled={loading}
+              />
             </label>
           </div>
 
@@ -236,9 +281,27 @@ function TravelPlannerContent() {
               ) : (
                 <>
                   <Search size={15} aria-hidden="true" />
-                  <span>Tìm xe phù hợp</span>
+                  <span>Tìm xe</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                openAiChatbot({
+                  origin: busOriginProvince,
+                  destination: activeGuideKey,
+                  departureDate,
+                })
+              }
+              className="tm-btn tm-hero-chat-btn"
+              data-testid="travel-open-chatbot-btn"
+              title="Hỏi Trợ lý Du lịch AI VeXeViet về điểm đến, đặc sản và chuyến xe"
+            >
+              <span className="tm-hero-chat-btn-dot" aria-hidden="true" />
+              <MessageSquareText size={15} aria-hidden="true" />
+              <span>Chat Trợ lý AI</span>
             </button>
 
             <Link
@@ -253,32 +316,58 @@ function TravelPlannerContent() {
         </form>
       </div>
 
-      {/* Vibrant Destination Quick-Chips Strip */}
-      <div className="tm-quick-cities" role="group" aria-label="Chọn nhanh điểm đến nổi bật">
-        <span className="tm-quick-cities-label">Khám phá nhanh:</span>
-        <div className="tm-quick-cities-track">
-          {QUICK_DESTINATIONS.map((chip) => {
-            const chipGuide = resolveCityGuide(chip.destination);
-            const isActive = activeGuide.center === chipGuide.center;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => handleSelectQuickDestination(chip.destination, chip.suggestedOrigin)}
-                aria-pressed={isActive}
-                className={cn('tm-quick-city-chip', isActive && 'is-active')}
-                style={{ '--tm-chip-accent': chip.accent } as CSSProperties}
-              >
-                <span
-                  className="tm-quick-city-dot"
-                  style={{ backgroundColor: chip.accent }}
-                  aria-hidden="true"
-                />
-                <span className="tm-quick-city-name">{chip.label}</span>
-                {isActive && <span className="tm-quick-city-tag">{chip.seasonTag}</span>}
-              </button>
-            );
-          })}
+      {/* 3-Region Filter Bar + Scrollable All-Vietnam Destination Chips */}
+      <div className="tm-region-bar">
+        <div className="tm-region-tabs-row">
+          <div className="tm-region-tabs" role="tablist" aria-label="Lọc điểm đến theo vùng miền">
+            {DESTINATION_REGIONS.map((region) => {
+              const isSelected = activeRegion === region.id;
+              return (
+                <button
+                  key={region.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveRegion(region.id)}
+                  className={cn('tm-region-tab', isSelected && 'is-active')}
+                >
+                  <span>{region.label}</span>
+                  <span className="tm-region-tab-count">{region.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="tm-dest-stats-pill">
+            Đang xem: <strong>{activeGuide.center}</strong> ({activeGuide.places.length} điểm)
+          </span>
+        </div>
+
+        <div className="tm-quick-cities" role="group" aria-label="Chọn nhanh điểm đến">
+          <div className="tm-quick-cities-track">
+            {regionChips.map((chip) => {
+              const isActive = activeGuideKey === chip.guideKey;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => handleSelectDestinationChip(chip)}
+                  aria-pressed={isActive}
+                  className={cn('tm-quick-city-chip', isActive && 'is-active')}
+                  style={{ '--tm-chip-accent': chip.accent } as CSSProperties}
+                >
+                  <span
+                    className="tm-quick-city-dot"
+                    style={{ backgroundColor: chip.accent }}
+                    aria-hidden="true"
+                  />
+                  <span className="tm-quick-city-name">{chip.label}</span>
+                  <span className="tm-quick-city-count">{chip.placeCount}</span>
+                  {isActive && <span className="tm-quick-city-tag">{chip.seasonTag}</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -305,8 +394,8 @@ function TravelPlannerContent() {
     <div className="tm-page">
       <FadeIn>
         <TripPlanner
-          origin={origin}
-          destination={destination}
+          origin={busOriginProvince}
+          destination={activeGuideKey}
           departureDate={departureDate}
           routes={routes}
           hasSearched={hasSearched}
@@ -323,7 +412,10 @@ export default function TravelPlannerPage() {
       fallback={
         <div className="tm-loading-shell" role="status" aria-live="polite">
           <div className="tm-loading-banner">
-            <Loader2 className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+            <Loader2
+              className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             <span>Đang khởi tạo bản đồ du lịch…</span>
           </div>
         </div>

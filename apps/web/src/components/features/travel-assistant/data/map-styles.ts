@@ -100,7 +100,7 @@ export const MAP_BASEMAP_OPTIONS: MapBasemapOption[] = [
     id: 'vivid',
     label: 'Sống động 3D',
     shortLabel: 'Sống động',
-    description: 'Bản đồ màu vector sắc nét kèm tòa nhà 3D',
+    description: 'Bản đồ màu vector sắc nét kèm tòa nhà 3D và chữ Việt chuẩn',
     style: OPENFREEMAP_LIBERTY_STYLE,
     fallbackStyle: CARTO_VOYAGER_STYLE,
     isDarkBackdrop: false,

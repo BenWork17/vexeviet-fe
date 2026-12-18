@@ -1,6 +1,6 @@
 import './globals.css'
 import { Suspense, type CSSProperties } from 'react'
-import { Alike, Lora, Nunito, Source_Code_Pro } from 'next/font/google'
+import { Lora, Nunito, Source_Code_Pro } from 'next/font/google'
 import { StoreProvider } from '@/store/StoreProvider'
 import { QueryProvider } from './providers'
 import { ErrorBoundary } from '@/components/error/ErrorBoundary'
@@ -13,21 +13,14 @@ export { metadata, viewport } from './metadata'
 
 const nunito = Nunito({
   subsets: ['latin', 'vietnamese'],
-  weight: ['400', '600', '700', '800'],
+  weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
   variable: '--font-nunito',
 })
 
-const alike = Alike({
-  subsets: ['latin', 'latin-ext'],
-  weight: '400',
-  display: 'swap',
-  variable: '--font-alike',
-})
-
 const lora = Lora({
   subsets: ['latin', 'vietnamese'],
-  weight: ['400', '500'],
+  weight: ['400', '500', '600', '700'],
   display: 'swap',
   variable: '--font-lora',
 })
@@ -41,7 +34,7 @@ const sourceCodePro = Source_Code_Pro({
 
 const fontVariablesStyle = {
   '--font-sans': 'var(--font-nunito), ui-sans-serif, system-ui, sans-serif',
-  '--font-display': 'var(--font-alike), var(--font-lora), ui-serif, Georgia, serif',
+  '--font-display': 'var(--font-lora), var(--font-nunito), ui-serif, Georgia, serif',
   '--font-mono': 'var(--font-source-code-pro), ui-monospace, SFMono-Regular, monospace',
 } as CSSProperties
 
@@ -67,7 +60,7 @@ export default function RootLayout({
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${nunito.variable} ${alike.variable} ${lora.variable} ${sourceCodePro.variable}`}
+      className={`${nunito.variable} ${lora.variable} ${sourceCodePro.variable}`}
       style={fontVariablesStyle}
     >
       <head>

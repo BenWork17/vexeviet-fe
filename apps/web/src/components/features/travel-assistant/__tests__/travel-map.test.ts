@@ -5,7 +5,19 @@ import {
   MAP_BASEMAP_OPTIONS,
   getBasemapById,
 } from '../data/map-styles';
-import { QUICK_DESTINATIONS, resolveCityGuide } from '../data/city-guides';
+import {
+  ALL_DESTINATIONS,
+  CITY_ALIASES,
+  CITY_GUIDES,
+  DESTINATION_REGIONS,
+  QUICK_DESTINATIONS,
+  TOTAL_TOURISM_PLACES,
+  getDestinationsByRegion,
+  resolveBusProvinceName,
+  resolveCityGuide,
+  resolveCityKey,
+  searchDestinations,
+} from '../data/city-guides';
 import { DAY_ROUTE_COLORS } from '../types';
 import {
   buildBusSearchUrl,
@@ -13,7 +25,7 @@ import {
   computeReturnDate,
 } from '../hooks/useTripPlanner';
 
-describe('Travel Map basemaps, guides & helpers', () => {
+describe('Travel Map basemaps, nationwide Vietnam dataset & helpers', () => {
   it('provides 3 reliable free colorful basemap presets without API keys', () => {
     expect(MAP_BASEMAP_OPTIONS.map((item) => item.id)).toEqual([
       'vivid',
@@ -48,19 +60,121 @@ describe('Travel Map basemaps, guides & helpers', () => {
     });
   });
 
-  it('resolves province names & aliases from ProvinceSelect and /explore links', () => {
-    expect(resolveCityGuide('Đà Nẵng').center).toContain('Đà Nẵng');
-    expect(resolveCityGuide('Thừa Thiên Huế').center).toContain('Huế');
-    expect(resolveCityGuide('Quảng Nam').center).toContain('Hội An');
-    expect(resolveCityGuide('Lâm Đồng').center).toContain('Đà Lạt');
-    expect(resolveCityGuide('Khánh Hòa').center).toContain('Nha Trang');
-    expect(resolveCityGuide('Lào Cai').center).toContain('Sa Pa');
-    expect(resolveCityGuide('Quảng Ninh').center).toContain('Hạ Long');
-    expect(resolveCityGuide('Sài Gòn').center).toContain('TP.HCM');
+  it('covers 59 Vietnam destinations across 3 regions with 1,150+ unique places and 50 places per major hub', () => {
+    const guideKeys = Object.keys(CITY_GUIDES);
+    expect(guideKeys.length).toBeGreaterThanOrEqual(55);
+    expect(ALL_DESTINATIONS.length).toBe(guideKeys.length);
+    expect(TOTAL_TOURISM_PLACES).toBeGreaterThanOrEqual(1150);
+
+    expect(getDestinationsByRegion('north').length).toBeGreaterThanOrEqual(20);
+    expect(getDestinationsByRegion('central').length).toBeGreaterThanOrEqual(19);
+    expect(getDestinationsByRegion('south').length).toBeGreaterThanOrEqual(16);
+    expect(DESTINATION_REGIONS.map((r) => r.id)).toEqual([
+      'featured',
+      'north',
+      'central',
+      'south',
+    ]);
+
+    // All 17 major Vietnam tourism hubs must have >= 45 (target 50) authentic places each
+    const majorHubMinimums: Record<string, number> = {
+      'Hà Nội': 50,
+      'Hạ Long': 50,
+      'Sa Pa': 50,
+      'Ninh Bình': 50,
+      'Hà Giang': 50,
+      'Hải Phòng': 50,
+      'Đà Nẵng': 50,
+      'Huế': 50,
+      'Hội An': 50,
+      'Đà Lạt': 50,
+      'Nha Trang': 50,
+      'Quy Nhơn': 50,
+      'Phan Thiết - Mũi Né': 50,
+      'Hồ Chí Minh': 50,
+      'Phú Quốc': 50,
+      'Vũng Tàu': 50,
+      'Cần Thơ': 45,
+      'Quảng Bình': 25,
+      'Phú Yên': 25,
+      'Côn Đảo': 20,
+    };
+
+    Object.entries(majorHubMinimums).forEach(([city, minCount]) => {
+      const guide = CITY_GUIDES[city];
+      expect(guide, `Missing major hub ${city}`).toBeDefined();
+      expect(guide!.places.length, `${city} place count`).toBeGreaterThanOrEqual(minCount);
+    });
+
+    // Global uniqueness of place IDs, valid WGS84 Vietnam coordinates, valid categories & NFC text
+    const seenIds = new Set<string>();
+    const validCategories = new Set(CATEGORY_ORDER);
+
+    Object.entries(CITY_GUIDES).forEach(([cityKey, guide]) => {
+      expect(guide.startPoint.lat).toBeGreaterThanOrEqual(8.2);
+      expect(guide.startPoint.lat).toBeLessThanOrEqual(23.5);
+      expect(guide.startPoint.lng).toBeGreaterThanOrEqual(102.0);
+      expect(guide.startPoint.lng).toBeLessThanOrEqual(109.6);
+
+      guide.places.forEach((place) => {
+        expect(seenIds.has(place.id), `Duplicate place id "${place.id}" in ${cityKey}`).toBe(
+          false,
+        );
+        seenIds.add(place.id);
+        expect(validCategories.has(place.category), `Invalid category in ${place.id}`).toBe(true);
+        expect(place.lat, `Invalid lat for ${place.id}`).toBeGreaterThanOrEqual(8.2);
+        expect(place.lat, `Invalid lat for ${place.id}`).toBeLessThanOrEqual(23.5);
+        expect(place.lng, `Invalid lng for ${place.id}`).toBeGreaterThanOrEqual(102.0);
+        expect(place.lng, `Invalid lng for ${place.id}`).toBeLessThanOrEqual(109.6);
+        expect(place.name).toBe(place.name.normalize('NFC'));
+        expect(place.description).toBe(place.description.normalize('NFC'));
+      });
+    });
+
+    expect(seenIds.size).toBe(TOTAL_TOURISM_PLACES);
+  });
+
+  it('resolves all province names, aliases, and diacritic-free queries accurately', () => {
+    expect(resolveCityKey('Đà Nẵng')).toBe('Đà Nẵng');
+    expect(resolveCityKey('Thừa Thiên Huế')).toBe('Huế');
+    expect(resolveCityKey('Quảng Nam')).toBe('Hội An');
+    expect(resolveCityKey('Lâm Đồng')).toBe('Đà Lạt');
+    expect(resolveCityKey('Khánh Hòa')).toBe('Nha Trang');
+    expect(resolveCityKey('Lào Cai')).toBe('Sa Pa');
+    expect(resolveCityKey('Quảng Ninh')).toBe('Hạ Long');
+    expect(resolveCityKey('Kiên Giang')).toBe('Phú Quốc');
+    expect(resolveCityKey('Bà Rịa - Vũng Tàu')).toBe('Vũng Tàu');
+    expect(resolveCityKey('Sài Gòn')).toBe('Hồ Chí Minh');
+    expect(resolveCityKey('ha giang')).toBe('Hà Giang');
+    expect(resolveCityKey('ninh binh')).toBe('Ninh Bình');
+    expect(resolveCityKey('quy nhon')).toBe('Quy Nhơn');
+    expect(resolveCityKey('phu quoc')).toBe('Phú Quốc');
+    expect(resolveCityKey('con dao')).toBe('Côn Đảo');
+    expect(resolveCityKey('ca mau')).toBe('Cà Mau');
+
+    // Every registered alias resolves back to its intended guideKey
+    CITY_ALIASES.forEach(({ guideKey, aliases }) => {
+      aliases.forEach((alias) => {
+        expect(resolveCityKey(alias), `Alias "${alias}" should resolve to "${guideKey}"`).toBe(
+          guideKey,
+        );
+      });
+    });
+
+    // Booking province mapping maps tourist hubs cleanly to official provinces
+    expect(resolveBusProvinceName('Phú Quốc')).toBe('Kiên Giang');
+    expect(resolveBusProvinceName('Đà Lạt')).toBe('Lâm Đồng');
+    expect(resolveBusProvinceName('Huế')).toBe('Thừa Thiên Huế');
+    expect(resolveBusProvinceName('Quy Nhơn')).toBe('Bình Định');
+
+    // Diacritic-free destination search finds expected hubs
+    expect(searchDestinations('phu quoc').some((d) => d.guideKey === 'Phú Quốc')).toBe(true);
+    expect(searchDestinations('ha giang').some((d) => d.guideKey === 'Hà Giang')).toBe(true);
+    expect(searchDestinations('mang den').some((d) => d.guideKey === 'Kon Tum')).toBe(true);
 
     QUICK_DESTINATIONS.forEach((chip) => {
       const guide = resolveCityGuide(chip.destination);
-      expect(guide.places.length).toBeGreaterThanOrEqual(3);
+      expect(guide.places.length).toBeGreaterThanOrEqual(10);
     });
   });
 

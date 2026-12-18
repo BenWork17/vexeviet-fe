@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ListChecks, Map as MapIcon } from 'lucide-react';
 import { cn } from '@vexeviet/ui';
 import type { TripPlannerProps } from './types';
+import { resolveBusProvinceName } from './data/city-guides';
 import { useTripPlanner } from './hooks/useTripPlanner';
 import { TripPlaceModal } from './TripPlaceModal';
 import { TripSidebar } from './TripSidebar';
@@ -54,7 +55,7 @@ export function TripPlanner({
           <TripMatchedRoutesStrip
             routes={routes}
             origin={origin}
-            destination={destination}
+            destination={resolveBusProvinceName(destination)}
             departureDate={departureDate}
             dayCount={planner.dayCount}
           />
