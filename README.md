@@ -36,13 +36,16 @@ Kho mã nguồn Frontend Turborepo cho nền tảng đặt vé xe khách liên t
 
 ### 2. Cổng Điều hành Quản trị & Nhà xe (`apps/admin`)
 
-**Bảng điều khiển thống kê doanh thu và sản lượng đặt vé**
+**Bảng điều khiển Quản trị hệ thống (`ADMIN` — thống kê doanh thu, đặt vé, tuyến nổi bật và lịch vận hành)**
 ![Dashboard vận hành hệ thống](./docs/screenshots/admin-dashboard.jpg)
 
-**Quản lý danh sách đặt vé và trạng thái thanh toán**
+**Bảng điều khiển Đối tác Nhà xe (`OPERATOR` — dữ liệu phân quyền theo phạm vi nhà xe)**
+![Dashboard vận hành nhà xe](./docs/screenshots/operator-dashboard.jpg)
+
+**Quản lý danh sách đặt vé, biểu đồ phân tích và trạng thái thanh toán**
 ![Quản lý danh sách đặt vé](./docs/screenshots/admin-bookings.jpg)
 
-**Quản lý hồ sơ và hình ảnh của 25 đối tác nhà xe**
+**Quản lý hồ sơ, thống kê mạng lưới và hình ảnh của 25 đối tác nhà xe**
 ![Quản lý đối tác nhà xe](./docs/screenshots/admin-operators.jpg)
 
 ---
