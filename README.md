@@ -1,210 +1,333 @@
-# VeXeViet Frontend (`vexeviet-fe`)
+<div align="center">
+  <img src="apps/web/public/icons/icon-512x512.svg" alt="Logo VeXeViet" width="84" height="84" />
+  <h1>VeXeViet Frontend</h1>
+  <p>
+    <strong>Nền tảng đặt vé xe khách liên tỉnh, bản đồ du lịch 59 điểm đến, Camera 360° thực tế và cổng điều hành nhà xe.</strong>
+  </p>
+  <p>
+    Monorepo Turborepo gồm 2 ứng dụng Next.js 14 App Router độc lập (<code>apps/web</code> cho hành khách và <code>apps/admin</code> cho quản trị viên cùng đối tác nhà xe), dùng chung 4 gói workspace TypeScript và kết nối trực tiếp tới microservices <a href="https://github.com/BenWork17/vexeviet-be">vexeviet-be</a>.
+  </p>
 
-Kho mã nguồn Frontend dạng Turborepo monorepo cho nền tảng đặt vé xe khách liên tỉnh, lập lịch trình du lịch nội địa và điều hành vận tải. Kho mã nguồn gồm 2 ứng dụng Next.js 14 App Router độc lập là ứng dụng hành khách (`apps/web`) và cổng quản trị dành cho quản trị viên cùng đối tác nhà xe (`apps/admin`), chia sẻ 4 gói nội bộ (`@vexeviet/types`, `@vexeviet/api-client`, `@vexeviet/ui`, `@vexeviet/config`) và kết nối trực tiếp tới hệ thống microservices [vexeviet-be](https://github.com/BenWork17/vexeviet-be).
+  <p>
+    <a href="https://vexere.phangiabao.cv"><img src="https://img.shields.io/badge/Web_Demo-vexere.phangiabao.cv-EA580C?logo=vercel&logoColor=white" alt="VeXeViet Web Production" /></a>
+    <a href="https://admin-vexere.phangiabao.cv"><img src="https://img.shields.io/badge/Admin_Demo-admin--vexere.phangiabao.cv-1E293B?logo=vercel&logoColor=white" alt="VeXeViet Admin Production" /></a>
+    <img src="https://img.shields.io/badge/Next.js-14.1_App_Router-000000?logo=nextdotjs&logoColor=white" alt="Next.js 14.1" />
+    <img src="https://img.shields.io/badge/React-18.2-61DAFB?logo=react&logoColor=black" alt="React 18.2" />
+    <img src="https://img.shields.io/badge/TypeScript-5.3-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.3" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-4.1-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4.1" />
+    <img src="https://img.shields.io/badge/Turborepo-pnpm_8-EF4444?logo=turborepo&logoColor=white" alt="Turborepo pnpm 8" />
+  </p>
 
-## Bản demo trực tuyến
+  <p>
+    <a href="#tính-năng-chính">Tính năng</a> ·
+    <a href="#giao-diện-ứng-dụng">Giao diện</a> ·
+    <a href="#demo-trực-tuyến">Demo trực tuyến</a> ·
+    <a href="#cài-đặt-nhanh">Cài đặt nhanh</a> ·
+    <a href="#kiến-trúc-hệ-thống">Kiến trúc</a> ·
+    <a href="#biên-dịch-và-kiểm-thử">Kiểm thử</a> ·
+    <a href="#khắc-phục-sự-cố">Sự cố</a>
+  </p>
+</div>
 
-Bạn có thể truy cập trực tiếp môi trường production đang vận hành qua các đường dẫn sau:
+<p align="center">
+  <img src="docs/screenshots/web-home.jpg" alt="Trang chủ đặt vé xe khách liên tỉnh VeXeViet" width="100%" />
+  <br />
+  <em>Ứng dụng hành khách VeXeViet (apps/web): tìm tuyến liên tỉnh trên 63 tỉnh thành, sơ đồ chọn ghế 2D/3D, bản đồ du lịch 1.194 địa danh, Camera 360° và trợ lý AI toàn cục.</em>
+</p>
 
-| Phân hệ | Đường dẫn truy cập | Nền tảng triển khai |
-| :--- | :--- | :--- |
-| Ứng dụng hành khách (`apps/web`) | https://vexere.phangiabao.cv (dự phòng: https://vexeviet-web.vercel.app) | Vercel |
-| Cổng quản trị và nhà xe (`apps/admin`) | https://admin-vexere.phangiabao.cv (dự phòng: https://vexeviet-admin.vercel.app) | Vercel |
-| Backend API Gateway (`vexeviet-be`) | https://vexeviet-api-8752.onrender.com | Render Docker |
-| Tài liệu OpenAPI 3.0 (Swagger UI) | https://vexeviet-api-8752.onrender.com/api/docs | Express và Swagger UI |
+---
 
-Backend demo chạy trên gói Render Free kèm lịch ping `/health` mỗi 12 phút. Nếu container vừa khởi động lại, request đầu tiên có thể mất 30-50 giây để phản hồi.
+## Tính năng chính
 
-### Tài khoản kiểm thử
+VeXeViet Frontend tách biệt trải nghiệm hành khách và công cụ vận hành doanh nghiệp trên cùng một tầng hợp đồng API (`@vexeviet/api-client`, `@vexeviet/types`):
 
-Bạn có thể đăng nhập bằng 3 tài khoản mẫu đã nạp sẵn trên cơ sở dữ liệu production:
+- **Tìm kiếm tuyến xe và dải giá 7 ngày**: Tra cứu hành trình một chiều hoặc khứ hồi giữa 63 tỉnh thành, xem giá thấp nhất từng ngày qua `/api/v1/routes/min-prices`, lọc theo khung giờ xuất bến, mức giá, nhà xe, tiện ích và 4 dòng xe (`STANDARD`, `VIP`, `LIMOUSINE`, `SLEEPER`).
+- **Sơ đồ chọn ghế 2D và 3D theo 7 mẫu xe thực tế**: Hỗ trợ xem ghế không cần đăng nhập, tự nhận diện bố cục vật lý của `SLEEPER_42`, `SLEEPER_34`, `LIMOUSINE_20`, `LIMOUSINE_22`, `LIMOUSINE_34`, `VIP_29` và `STANDARD_45`; chuyển đổi góc nhìn 2D/3D cho xe giường nằm 2 tầng kèm bộ gợi ý vị trí ngồi (`SmartSeatRecommenderBar`).
+- **Giữ chỗ có thời hạn, thanh toán VNPay / VietQR và vé PWA ngoại tuyến**: Khoá ghế tạm thời qua Redis lock, chọn điểm đón/trả chi tiết, kiểm tra mã giảm giá (`/api/v1/vouchers/validate`), thanh toán VNPay hoặc chuyển khoản VietQR, lưu thẻ lên xe mã QR xem ngoại tuyến (`@ducanh2912/next-pwa`), tra cứu mã `VXV...` không cần đăng nhập và tạo liên kết chia sẻ chuyến đi ký HMAC (`/trip-share/[token]`).
+- **Trang Khám phá tối giản và 39 góc Camera 360° chuẩn hướng**: Bố cục thẻ ảnh ít chữ theo nguyên tắc phân tầng thông tin, 39 góc Street View 360° và Bay 3D cho 12 điểm đến trọng điểm (đã hiệu chỉnh góc ngẩng `cbp=12` và toạ độ danh thắng), khung nhìn kính nổi chiếm trên 90% viewport cùng modal chia 3 tab (`Tổng quan`, `Điểm nổi bật`, `Mẹo & Di chuyển`).
+- **Bản đồ du lịch 59 điểm đến (1.194 địa danh) và Chatbot AI Hybrid RAG**: Hiển thị 3 lớp bản đồ nền miễn phí bằng MapLibre GL 6 (OpenFreeMap Liberty, Esri Topo, Esri Satellite) không cần API key; phân bố đều 3 miền (17 trung tâm du lịch lớn đạt 50 địa điểm mỗi nơi), lập lịch trình nhiều ngày nối thẳng sang trang đặt vé và hỏi đáp qua nút **Trợ lý AI** nổi toàn cục kết nối `/api/v1/travel/rag/ask`.
+- **Cổng quản trị và đối tác nhà xe (`apps/admin`)**: Phân quyền tách biệt theo JWT (`ADMIN` quản trị toàn sàn 25 nhà xe; `OPERATOR` chỉ thao tác trên tuyến, khoá ghế bảo trì, đơn vé và doanh thu của đơn vị), bố cục Horizon với bộ biểu đồ SVG tự xây dựng, ngăn kéo chi tiết, đối soát thanh toán lệch trạng thái (`Reconciliation`), quản lý ảnh đội xe trên Cloudinary CDN, nhật ký kiểm toán và thanh lệnh nhanh `Ctrl+K`.
 
-| Vai trò | Email | Mật khẩu | Ứng dụng sử dụng |
-| :--- | :--- | :--- | :--- |
-| Quản trị viên (`ADMIN`) | `admin@vexeviet.com` | `Admin@123456` | `apps/admin` (toàn sàn 25 nhà xe) |
-| Đối tác nhà xe (`OPERATOR`) | `phuongtrang@vexeviet.com` | `Password@123` | `apps/admin` (chỉ dữ liệu nhà xe Phương Trang) |
-| Hành khách (`CUSTOMER`) | `customer@vexeviet.com` | `Password@123` | `apps/web` (đặt vé, quản lý chuyến đi, đánh giá) |
+### Ma trận ứng dụng và phân hệ
 
-## Kiến trúc ứng dụng
+| Phân hệ | Đường dẫn chính | Đối tượng sử dụng | Điểm nổi bật kỹ thuật |
+|---|---|---|---|
+| **Đặt vé hành khách** (`apps/web`) | `/`, `/search`, `/routes/[id]`, `/booking/*` | Hành khách (`CUSTOMER` và khách vãng lai) | Next.js 14 App Router, Redux Toolkit + TanStack Query, sơ đồ 2D/3D, VNPay + VietQR, PWA offline QR |
+| **Khám phá & Camera 360°** (`apps/web`) | `/explore`, `/trip-share/[token]` | Hành khách tìm cảm hứng chuyến đi | 12 điểm đến, 39 góc 360° (`cbp=12` + Bay 3D), gợi ý AI theo vibe, Sổ tay hành trình lưu URL/localStorage |
+| **Bản đồ du lịch & AI** (`apps/web`) | `/travel`, Chatbot AI toàn cục | Hành khách lập lịch trình nhiều ngày | MapLibre GL 6, 59 điểm đến / 1.194 địa điểm chia 36 mô-đun vùng, phân trang 15 thẻ, Hybrid RAG AI |
+| **Cổng điều hành** (`apps/admin`) | `/dashboard`, `/bookings`, `/routes`, `/payments`, `/operators`, `/audit-logs` | Quản trị viên (`ADMIN`) & Nhà xe (`OPERATOR`) | Biểu đồ SVG không phụ thuộc thư viện nặng, detail drawer, đối soát thanh toán, tải ảnh Cloudinary, `Ctrl+K` |
 
-Hai ứng dụng web dùng chung tầng gọi API (`@vexeviet/api-client`), hợp đồng kiểu dữ liệu (`@vexeviet/types`) và bộ component nền (`@vexeviet/ui`). Mọi request nghiệp vụ đều đi qua API Gateway của `vexeviet-be` kèm mã truy vết `X-Request-Id`; riêng bản đồ du lịch ở `/travel` tải trực tiếp vector/raster tile từ OpenFreeMap, Esri và CARTO trên trình duyệt.
+---
 
-```mermaid
-flowchart LR
-  User["Trình duyệt (Desktop / Mobile PWA)"]
-  Web["apps/web (:8081)\nNext.js 14 App Router"]
-  Admin["apps/admin (:8082)\nNext.js 14 App Router"]
-  Shared["Workspace Packages\n@vexeviet/api-client, types, ui, config"]
-  Gateway["vexeviet-be API Gateway (:3000)\n/api/v1/* + X-Request-Id"]
-  Tiles["OpenFreeMap / Esri / CARTO\nMapLibre GL Basemaps"]
-
-  User --> Web
-  User --> Admin
-  Web --> Shared
-  Admin --> Shared
-  Shared --> Gateway
-  Web --> Tiles
-```
-
-### Công nghệ chính
-
-Các phiên bản dưới đây được đối chiếu trực tiếp từ `package.json` của workspace gốc, `apps/web` và `apps/admin`:
-
-| Lớp công nghệ | Thư viện và phiên bản | Phạm vi áp dụng |
-| :--- | :--- | :--- |
-| Framework web | Next.js `14.1`, React `18.2`, TypeScript `5.3` | `apps/web`, `apps/admin` |
-| Giao diện và kiểu dáng | Tailwind CSS `4.1`, Radix UI, Framer Motion `12`, Lucide React | Toàn workspace |
-| Trạng thái và dữ liệu | Redux Toolkit `2.11`, TanStack Query `5.90`, Axios `1.13` | `apps/web`, `@vexeviet/api-client` |
-| Biểu mẫu và xác thực dữ liệu | React Hook Form `7.71`, Zod `3.23` | `apps/web` |
-| Bản đồ và PWA | MapLibre GL `6`, `@ducanh2912/next-pwa` `10.2`, `react-qr-code` | `apps/web` (`/travel`, vé ngoại tuyến) |
-| Kiểm thử và monorepo | Vitest `1.2`, Playwright `1.41`, Turborepo `1.12`, pnpm `8` | Toàn workspace |
-
-## Phạm vi tính năng
-
-Mỗi phân hệ tập trung giải quyết một luồng nghiệp vụ tách biệt, hạn chế trùng lặp giao diện và phân quyền rõ ràng ngay từ tầng định tuyến.
+## Giao diện ứng dụng
 
 ### Ứng dụng hành khách (`apps/web`)
 
-Ứng dụng hành khách bao phủ toàn bộ vòng đời chuyến đi, từ tra cứu tuyến, chọn chỗ, thanh toán đến lập lịch trình du lịch tại điểm đến.
-
-| Phân hệ và đường dẫn | Chức năng đang vận hành | Chi tiết kỹ thuật |
-| :--- | :--- | :--- |
-| Tìm kiếm chuyến xe (`/`, `/search`) | Tìm tuyến một chiều và khứ hồi trên 63 tỉnh thành; xem dải giá thấp nhất 7 ngày; lọc theo khung giờ, giá, tiện ích, nhà xe và 4 dòng xe (`STANDARD`, `VIP`, `LIMOUSINE`, `SLEEPER`). | Gọi `/api/v1/search/routes` và `/api/v1/routes/min-prices`, đồng bộ bộ lọc qua query string. |
-| Sơ đồ ghế 2D và 3D (`/routes/[id]`) | Cho phép khách vãng lai xem sơ đồ trước khi đăng nhập; hiển thị đúng 7 mẫu xe vật lý (`SLEEPER_42`, `SLEEPER_34`, `LIMOUSINE_20`, `LIMOUSINE_22`, `LIMOUSINE_34`, `VIP_29`, `STANDARD_45`); chuyển góc nhìn 2D/3D cho xe giường nằm 2 tầng và gợi ý vị trí ngồi. | Bộ layout trong `SeatMap/layouts/`, thành phần CSS 3D không phụ thuộc WebGL (`SeatMap3D`) và `SmartSeatRecommenderBar`. |
-| Thanh toán và vé điện tử (`/booking/*`, `/trip-share/[token]`) | Khoá giữ ghế có thời hạn; chọn điểm đón/trả; áp dụng mã giảm giá; thanh toán qua VNPay hoặc chuyển khoản VietQR; xuất thẻ lên xe kèm mã QR và tạo liên kết chia sẻ hành trình. | Tích hợp `/api/v1/seats/hold`, `/api/v1/vouchers/validate`, `/api/v1/payments`, PWA offline cache và token chia sẻ ký HMAC. |
-| Tra cứu và trung tâm chuyến đi (`/booking/lookup`, `/profile`) | Tra cứu vé không cần đăng nhập theo mã đặt chỗ `VXV...`, số điện thoại hoặc email; quản lý vé qua giao diện 5 tab và gửi đánh giá nhà xe sau chuyến đi. | Gọi `/api/v1/bookings/lookup`, `/api/v1/bookings/my` và `/api/v1/reviews`. |
-| Bản đồ du lịch và trợ lý AI (`/travel`, `/explore`, Chatbot AI) | Khám phá 59 điểm đến với 1.194 địa điểm trên 3 miền (17 trung tâm du lịch lớn có 50 địa điểm mỗi nơi); chọn 3 nền bản đồ miễn phí (OpenFreeMap Liberty, Esri Topo, Esri Satellite); lập lịch trình theo ngày nối thẳng sang trang đặt vé và hỏi đáp qua nút Chatbot AI toàn cục. | Dữ liệu vùng chia 36 mô-đun trong `travel-assistant/data/regions/`, MapLibre GL 6 và gọi Hybrid RAG `/api/v1/travel/rag/ask`. |
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/web-explore.jpg" alt="Trang Khám phá Việt Nam tối giản thiên về hình ảnh" />
+      <br />
+      <strong>Khám phá Việt Nam (<code>/explore</code>)</strong>
+      <br />
+      <sub>Hero ảnh tràn viền, thanh lọc gọn 2 hàng, dải Vibe AI cuộn ngang và thẻ điểm đến ít chữ tránh nhiễu thông tin.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/web-cam360.jpg" alt="Trình xem Camera 360 độ Cầu Rồng Đà Nẵng" />
+      <br />
+      <strong>Camera 360° thực tế & Bay 3D (39 góc chuẩn)</strong>
+      <br />
+      <sub>Khung nhìn Cầu Rồng Đà Nẵng trên 90% diện tích, HUD kính mờ nổi, chuyển nhanh 3-4 góc biểu tượng và đặt vé ngay.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/web-travel.jpg" alt="Bản đồ du lịch Việt Nam 59 điểm đến và 1.194 địa danh" />
+      <br />
+      <strong>Bản đồ du lịch Việt Nam (<code>/travel</code>)</strong>
+      <br />
+      <sub>59 điểm đến với 1.194 địa điểm trên 3 nền bản đồ màu sắc (MapLibre GL), lập lịch trình nhiều ngày và nút Chat AI.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/web-search.jpg" alt="Màn hình tìm kiếm và lọc chuyến xe liên tỉnh" />
+      <br />
+      <strong>Tìm kiếm và lọc chuyến xe (<code>/search</code>)</strong>
+      <br />
+      <sub>Lọc nhanh theo khung giờ xuất bến, giá vé, loại xe, tiện ích, dải giá 7 ngày và đánh giá thực tế của nhà xe.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/screenshots/web-seatmap.jpg" alt="Chi tiết hành trình và sơ đồ chọn ghế theo thời gian thực" width="76%" />
+      <br />
+      <strong>Chi tiết chuyến xe và sơ đồ chọn ghế thời gian thực (<code>/routes/[id]</code>)</strong>
+      <br />
+      <sub>Hỗ trợ 7 bố cục ghế vật lý, chuyển góc nhìn 2D/3D giường nằm 2 tầng, chọn điểm đón/trả và khoá ghế tức thì.</sub>
+    </td>
+  </tr>
+</table>
 
 ### Cổng quản trị và đối tác nhà xe (`apps/admin`)
 
-Cổng vận hành áp dụng giao diện bảng điều khiển theo bố cục Horizon trên bảng màu thương hiệu VeXeViet và tách phạm vi dữ liệu theo vai trò trong JWT.
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/admin-dashboard.jpg" alt="Dashboard quản trị hệ thống ADMIN theo bố cục Horizon" />
+      <br />
+      <strong>Dashboard Quản trị hệ thống (<code>ADMIN</code>)</strong>
+      <br />
+      <sub>Tổng hợp doanh thu toàn sàn 25 nhà xe, biểu đồ cột đặt vé, phân bổ loại xe, xu hướng ngày và lịch vận hành.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/operator-dashboard.jpg" alt="Dashboard đối tác nhà xe OPERATOR phân quyền theo đơn vị" />
+      <br />
+      <strong>Dashboard Đối tác nhà xe (<code>OPERATOR</code>)</strong>
+      <br />
+      <sub>Tự động khoanh vùng số liệu tuyến đường, doanh thu và đơn vé thuộc riêng đơn vị theo JWT.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/admin-bookings.jpg" alt="Quản lý danh sách đặt vé, biểu đồ và trạng thái thanh toán" />
+      <br />
+      <strong>Quản lý đơn vé và đối soát thanh toán</strong>
+      <br />
+      <sub>Lọc đa điều kiện, ngăn kéo chi tiết, xác nhận hoặc huỷ vé hàng loạt và phát hiện giao dịch lệch trạng thái.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/admin-operators.jpg" alt="Quản lý hồ sơ và kho ảnh của 25 đối tác nhà xe" />
+      <br />
+      <strong>Quản lý 25 đối tác nhà xe và kho ảnh CDN</strong>
+      <br />
+      <sub>Quản trị hồ sơ thương hiệu, tải lên/thay thế ảnh nội thất và ngoại thất đội xe trực tiếp lên Cloudinary.</sub>
+    </td>
+  </tr>
+</table>
 
-| Phân hệ và đường dẫn | Chức năng đang vận hành | Chi tiết kỹ thuật |
-| :--- | :--- | :--- |
-| Bảng điều khiển phân tích (`/dashboard`) | `ADMIN` theo dõi số liệu toàn sàn 25 nhà xe; `OPERATOR` chỉ xem tuyến, đơn vé và doanh thu của đơn vị mình. Hiển thị KPI, biểu đồ doanh thu, đặt vé, phân bổ loại xe và bảng theo dõi nhanh. | Bộ biểu đồ SVG tự xây dựng trong `apps/admin/src/components/charts/` (không kéo thêm thư viện chart nặng). |
-| Quản lý tuyến và đặt vé (`/routes`, `/bookings`) | Tìm kiếm và lọc đa trạng thái; mở ngăn kéo chi tiết (detail drawer); xác nhận hoặc huỷ vé hàng loạt; thêm ghi chú nội bộ và khoá ghế bảo trì theo từng chuyến. | Gọi nhóm API `/api/v1/bookings/admin/*` và `/api/v1/seats/admin/*`. |
-| Thanh toán và đối soát (`/payments`) | Theo dõi trạng thái giao dịch VNPay và VietQR; phát hiện đơn lệch trạng thái giữa thanh toán và đặt vé (`Reconciliation`); đồng bộ lại trạng thái đơn và hoàn tiền (`ADMIN`). | Gọi `/api/v1/payments/admin/reconciliation`, `/resync` và `/refund`. |
-| Nhà xe, ảnh CDN và kiểm toán (`/operators`, `/operator-images`, `/users`, `/reviews`, `/audit-logs`) | Tải lên, thay thế và xoá ảnh đại diện, ảnh nội thất, ảnh ngoại thất đội xe lên Cloudinary CDN; quản lý tài khoản; phản hồi đánh giá; tra cứu nhật ký kiểm toán và điều hướng nhanh bằng `Ctrl+K`. | Gọi `/api/v1/uploads`, `/api/v1/audit-logs` và thành phần `CommandBar`. |
+---
 
-## Giao diện hệ thống
+## Demo trực tuyến
 
-Ảnh chụp màn hình dưới đây được ghi nhận trực tiếp từ hai ứng dụng đã triển khai trong thư mục `docs/screenshots/`.
+Bạn có thể mở trực tiếp bản production đang vận hành và kiểm thử đầy đủ 3 vai trò:
 
-### Ứng dụng hành khách (`apps/web`)
+| Phân hệ | Đường dẫn chính | Đường dẫn dự phòng | Hạ tầng |
+|---|---|---|---|
+| **Ứng dụng hành khách** (`apps/web`) | https://vexere.phangiabao.cv | https://vexeviet-web.vercel.app | Vercel |
+| **Cổng quản trị & nhà xe** (`apps/admin`) | https://admin-vexere.phangiabao.cv | https://vexeviet-admin.vercel.app | Vercel |
+| **Backend API Gateway** (`vexeviet-be`) | https://vexeviet-api-8752.onrender.com | https://vexeviet-api-8752.onrender.com/health | Render Docker |
+| **Tài liệu OpenAPI 3.0** (Swagger UI) | https://vexeviet-api-8752.onrender.com/api/docs | https://vexeviet-api-8752.onrender.com/api/docs.json | Express + Swagger UI |
 
-Trang chủ tìm kiếm tuyến xe liên tỉnh và lối vào bản đồ du lịch:
+### Tài khoản dùng thử
 
-![Trang chủ đặt vé VeXeViet](./docs/screenshots/web-home.jpg)
+| Vai trò | Email đăng nhập | Mật khẩu | Ứng dụng áp dụng |
+|---|---|---|---|
+| **Quản trị hệ thống** (`ADMIN`) | `admin@vexeviet.com` | `Admin@123456` | `apps/admin` (toàn sàn 25 nhà xe) |
+| **Đối tác nhà xe** (`OPERATOR`) | `phuongtrang@vexeviet.com` | `Password@123` | `apps/admin` (riêng nhà xe Phương Trang) |
+| **Hành khách** (`CUSTOMER`) | `customer@vexeviet.com` | `Password@123` | `apps/web` (đặt vé, quản lý chuyến, đánh giá) |
 
-Màn hình kết quả tìm kiếm kèm bộ lọc khung giờ, giá, nhà xe và loại xe:
+---
 
-![Tìm kiếm và lọc chuyến xe](./docs/screenshots/web-search.jpg)
+## Cài đặt nhanh
 
-Trang chi tiết chuyến xe và sơ đồ chọn ghế theo thời gian thực:
+Bạn cần chuẩn bị **Node.js `>= 20.0.0`**, **pnpm `>= 8.0.0`** (workspace khoá `pnpm@8.15.0`) và một máy chủ `vexeviet-be` đang chạy ở `http://localhost:3000` (hoặc trỏ thẳng tới API demo).
 
-![Chi tiết chuyến xe và sơ đồ chọn ghế](./docs/screenshots/web-seatmap.jpg)
+1. Cài đặt toàn bộ phụ thuộc của monorepo:
+   ```bash
+   pnpm install
+   ```
+2. Sao chép tệp cấu hình mẫu sang `.env.local`:
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Kiểm tra các biến môi trường trong `.env.local` (lưu ý: `GEMINI_API_KEY` cho Chatbot AI chỉ đặt tại `vexeviet-be/.env`, không đặt ở frontend):
 
-### Cổng quản trị và nhà xe (`apps/admin`)
+   | Biến môi trường | Bắt buộc | Mặc định (`.env.example`) | Công dụng |
+   |---|---|---|---|
+   | `NEXT_PUBLIC_API_URL` | Có | `http://localhost:3000` | Địa chỉ gốc của `vexeviet-be` API Gateway (không kèm `/api/v1`) |
+   | `NEXT_PUBLIC_USE_MOCK` | Không | `false` | Giữ `false` để tích hợp trực tiếp Backend thật |
+   | `NEXT_PUBLIC_USE_MOCK_PAYMENT` | Không | `false` | Bật cổng thanh toán giả lập cục bộ khi kiểm thử UI |
+   | `FRONTEND_PAYMENT_RESULT_URL` | Không | `http://localhost:8081/payment/result` | Đường dẫn nhận kết quả trả về sau khi thanh toán |
 
-Bảng điều khiển dành cho quản trị viên (`ADMIN`) với số liệu tổng hợp toàn hệ thống:
+4. Khởi chạy máy chủ phát triển:
+   ```bash
+   pnpm dev          # Chạy song song cả web (:8081) và admin (:8082)
+   pnpm dev:web      # Chỉ chạy apps/web tại http://localhost:8081
+   pnpm dev:admin    # Chỉ chạy apps/admin tại http://localhost:8082
+   ```
 
-![Dashboard quản trị hệ thống](./docs/screenshots/admin-dashboard.jpg)
+---
 
-Bảng điều khiển dành cho đối tác nhà xe (`OPERATOR`) giới hạn theo phạm vi đơn vị:
+## Kiến trúc hệ thống
 
-![Dashboard vận hành nhà xe](./docs/screenshots/operator-dashboard.jpg)
+```mermaid
+flowchart LR
+  subgraph CLIENT["Trình duyệt (Desktop & Mobile PWA)"]
+    UI["Hành khách / Nhà xe / Quản trị viên"]
+  end
 
-Màn hình quản lý danh sách đặt vé, biểu đồ phân tích và trạng thái thanh toán:
+  subgraph FE["VeXeViet Frontend Monorepo (Turborepo + pnpm 8)"]
+    WEB["apps/web (:8081)\nNext.js 14 + Redux + TanStack Query + PWA"]
+    ADMIN["apps/admin (:8082)\nNext.js 14 + Horizon SVG Charts + Ctrl+K"]
+    PKG["Shared Workspace Packages\n@vexeviet/api-client | types | ui | config"]
+  end
 
-![Quản lý danh sách đặt vé](./docs/screenshots/admin-bookings.jpg)
+  subgraph EXT["Dịch vụ bên ngoài & Backend"]
+    GW["vexeviet-be API Gateway (:3000)\n/api/v1/* + X-Request-Id + Hybrid RAG"]
+    MAP["OpenFreeMap / Esri / CARTO\nMapLibre GL 6 Vector & Raster Tiles"]
+    SV["Google Street View 360° Embed\ncbp=12 + Allow Accelerometer/Gyro"]
+  end
 
-Màn hình quản lý hồ sơ, mạng lưới tuyến và kho ảnh của 25 đối tác nhà xe:
+  UI --> WEB
+  UI --> ADMIN
+  WEB --> PKG
+  ADMIN --> PKG
+  PKG -->|"REST JSON + JWT + X-Request-Id"| GW
+  WEB -->|"Client Tiles (/travel)"| MAP
+  WEB -->|"39 Scenic Angles (/explore)"| SV
+```
 
-![Quản lý đối tác nhà xe](./docs/screenshots/admin-operators.jpg)
-
-## Cấu trúc monorepo
+### Cấu trúc dự án
 
 ```text
 vexeviet-fe/
 ├── apps/
-│   ├── web/                 # (:8081) Ứng dụng hành khách (Next.js 14 App Router + PWA)
-│   └── admin/               # (:8082) Cổng quản trị ADMIN và đối tác OPERATOR
+│   ├── web/                              # (:8081) Ứng dụng hành khách (Next.js 14 App Router + PWA)
+│   │   └── src/
+│   │       ├── app/(marketing)/          # /, /search, /routes/[id], /explore, /travel, /trip-share/[token]
+│   │       ├── app/(checkout)/           # /booking/* (passenger-info, payment, vietqr, ticket, success)
+│   │       ├── components/features/
+│   │       │   ├── ai-chatbot/           # Nút nổi Chatbot AI toàn cục kết nối Hybrid RAG
+│   │       │   ├── booking/SeatMap/      # 7 sơ đồ ghế vật lý + SeatMap3D + SmartSeatRecommenderBar
+│   │       │   ├── explore/              # Giao diện /explore tối giản + camera-3d/ (39 góc 360°)
+│   │       │   └── travel-assistant/     # Bản đồ MapLibre GL + 36 mô-đun dữ liệu vùng (1.194 địa điểm)
+│   │       └── lib/data/destinations/    # Toạ độ & góc cam 360° cho 12 điểm đến (north/central/south)
+│   └── admin/                            # (:8082) Cổng quản trị ADMIN & đối tác OPERATOR
+│       └── src/
+│           ├── app/(admin)/              # /dashboard, /bookings, /routes, /payments, /operators, /audit-logs
+│           └── components/charts/        # Bộ biểu đồ SVG không phụ thuộc thư viện ngoài
 ├── packages/
-│   ├── types/               # (@vexeviet/types) Kiểu dữ liệu và hợp đồng API dùng chung
-│   ├── api-client/          # (@vexeviet/api-client) HTTP client, chuẩn hoá lỗi, X-Request-Id
-│   ├── ui/                  # (@vexeviet/ui) Thành phần giao diện cơ sở và tiện ích CSS
-│   └── config/              # (@vexeviet/config) Cấu hình TypeScript và ESLint dùng chung
+│   ├── types/                            # (@vexeviet/types) Kiểu dữ liệu và hợp đồng API dùng chung
+│   ├── api-client/                       # (@vexeviet/api-client) HTTP client, chuẩn hoá lỗi, X-Request-Id
+│   ├── ui/                               # (@vexeviet/ui) Thành phần giao diện cơ sở và tiện ích CSS
+│   └── config/                           # (@vexeviet/config) Cấu hình TypeScript và ESLint dùng chung
 ├── docs/
-│   ├── design/              # Đặc tả luồng đặt vé, bố cục ghế và thiết kế giao diện
-│   ├── guides/              # Hướng dẫn tích hợp API, giữ ghế và thanh toán
-│   ├── screenshots/         # Ảnh chụp màn hình thực tế của 2 ứng dụng
-│   └── testing/             # Tài liệu kiểm thử API, vé điện tử và xử lý lỗi
+│   ├── design/                           # Đặc tả luồng đặt vé, 7 bố cục sơ đồ ghế và thiết kế
+│   ├── guides/                           # Hướng dẫn tích hợp API, giữ ghế và thanh toán
+│   ├── screenshots/                      # 10 ảnh chụp màn hình thực tế của 2 ứng dụng
+│   └── testing/                          # Tài liệu kiểm thử API, vé điện tử và xử lý lỗi
 └── archive/
-    └── mobile/              # Bản thử nghiệm Expo/React Native (tách khỏi luồng build mặc định)
+    └── mobile/                           # Bản thử nghiệm Expo/React Native (tách khỏi luồng build mặc định)
 ```
 
-## Khởi chạy môi trường phát triển
+---
 
-Bạn cần chuẩn bị các công cụ sau trước khi cài đặt:
+## Biên dịch và kiểm thử
 
-- `Node.js >= 20.0.0` (theo trường `engines` trong `package.json`).
-- `pnpm >= 8.0.0` (workspace khoá `pnpm@8.15.0`).
-- Một máy chủ `vexeviet-be` đang chạy ở `http://localhost:3000`, hoặc trỏ thẳng `NEXT_PUBLIC_API_URL` sang bản backend demo.
+Workspace hiện có **17 tệp kiểm thử đơn vị** (`16` tệp trong `apps/web` và `1` tệp trong `packages/ui`, tổng `104` test case bằng Vitest) cùng cấu hình Playwright cho kiểm thử trình duyệt.
 
-Thực hiện lần lượt các bước dưới đây tại thư mục gốc `vexeviet-fe`:
+1. Kiểm tra kiểu tĩnh TypeScript trên toàn monorepo:
+   ```bash
+   pnpm typecheck
+   ```
+2. Kiểm tra quy tắc ESLint:
+   ```bash
+   pnpm lint
+   ```
+3. Chạy bộ kiểm thử đơn vị (Vitest) và kiểm thử trình duyệt (Playwright):
+   ```bash
+   pnpm test:unit
+   pnpm test:e2e
+   ```
+4. Biên dịch bản production cho toàn bộ packages và 2 ứng dụng Next.js:
+   ```bash
+   pnpm build
+   ```
 
-1. Cài đặt toàn bộ phụ thuộc của monorepo:
+---
 
-```bash
-pnpm install
-```
+## Khắc phục sự cố
 
-2. Tạo tệp cấu hình cục bộ từ tệp mẫu:
+<details>
+<summary><strong>Trình duyệt vẫn hiển thị giao diện cũ sau khi deploy bản mới lên Vercel</strong></summary>
 
-```bash
-cp .env.example .env.local
-```
+1. Ứng dụng `apps/web` đăng ký Service Worker PWA (`@ducanh2912/next-pwa`) để lưu cache thẻ lên xe ngoại tuyến.
+2. Nhấn **`Ctrl + Shift + R`** (hoặc xoá dữ liệu site trong DevTools → Application → Service Workers → Unregister) để trình duyệt nạp bundle mới.
 
-3. Kiểm tra hoặc điều chỉnh giá trị trong `.env.local` theo bảng biến môi trường bên dưới, rồi khởi chạy máy chủ phát triển:
+</details>
 
-```bash
-pnpm dev          # Chạy song song cả web (:8081) và admin (:8082)
-pnpm dev:web      # Chỉ chạy apps/web tại http://localhost:8081
-pnpm dev:admin    # Chỉ chạy apps/admin tại http://localhost:8082
-```
+<details>
+<summary><strong>Gọi API bị lỗi 404 hoặc CORS khi chạy cục bộ</strong></summary>
 
-### Biến môi trường
+1. Kiểm tra `NEXT_PUBLIC_API_URL` trong `.env.local` chỉ ghi địa chỉ gốc `http://localhost:3000`, **không** thêm hậu tố `/api/v1`.
+2. Đảm bảo `vexeviet-be` đang chạy cổng `3000` và biến `CORS_ORIGINS` của backend đã bao gồm `http://localhost:8081,http://localhost:8082`.
+3. Khởi động lại `pnpm dev` sau khi sửa tệp `.env.local`.
 
-Toàn bộ khoá cấu hình được khai báo trong `.env.example`. Khoá `GEMINI_API_KEY` cho Chatbot AI chỉ cấu hình ở backend (`vexeviet-be/.env`), không đặt trên frontend.
+</details>
 
-| Biến môi trường | Bắt buộc | Giá trị mặc định (`.env.example`) | Công dụng |
-| :--- | :--- | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | Có | `http://localhost:3000` | Địa chỉ gốc của `vexeviet-be` API Gateway (không kèm hậu tố `/api/v1`). |
-| `NEXT_PUBLIC_USE_MOCK` | Không | `false` | Bật dữ liệu giả lập cục bộ khi không kết nối backend; luôn giữ `false` khi chạy tích hợp thật. |
-| `NEXT_PUBLIC_USE_MOCK_PAYMENT` | Không | `false` | Cho phép dùng cổng thanh toán giả lập cục bộ khi kiểm thử giao diện. |
-| `FRONTEND_PAYMENT_RESULT_URL` | Không | `http://localhost:8081/payment/result` | Đường dẫn nhận kết quả trả về sau khi hoàn tất thanh toán. |
+<details>
+<summary><strong>Lần gọi đầu tiên tới bản Demo mất 30-50 giây mới trả dữ liệu</strong></summary>
 
-## Kiểm tra chất lượng mã nguồn
+1. Backend demo chạy trên Render Free Container và có thể ngủ khi vượt thời gian chờ giữa hai chu kỳ `keep-alive.yml`.
+2. Đợi container hoàn tất khởi động nguội hoặc mở nhanh `https://vexeviet-api-8752.onrender.com/health` trước khi tải lại trang.
 
-Workspace hiện có 17 tệp kiểm thử đơn vị đang hoạt động (16 tệp trong `apps/web` và 1 tệp trong `packages/ui`). Bạn có thể chạy các lệnh kiểm tra sau từ thư mục gốc:
+</details>
 
-| Lệnh | Tác vụ thực thi | Phạm vi |
-| :--- | :--- | :--- |
-| `pnpm typecheck` | Kiểm tra kiểu tĩnh TypeScript (`tsc --noEmit`) | Toàn bộ `apps/*` và `packages/*` |
-| `pnpm lint` | Kiểm tra quy tắc ESLint | Toàn bộ `apps/*` và `packages/*` |
-| `pnpm test:unit` | Chạy bộ unit test bằng Vitest | `apps/web` và `packages/ui` |
-| `pnpm test:e2e` | Chạy kiểm thử end-to-end bằng Playwright | `apps/web` |
-| `pnpm build` | Biên dịch bản production cho packages và Next.js apps | Toàn workspace |
-| `pnpm format` | Định dạng mã nguồn bằng Prettier | `apps/**` và `packages/**` |
+<details>
+<summary><strong>Chatbot AI trên trang chủ hoặc <code>/travel</code> báo fallback thay vì trả lời từ Gemini</strong></summary>
 
-## Tài liệu liên quan
+1. Khoá `GEMINI_API_KEY` nằm hoàn toàn ở phía backend (`vexeviet-be/.env`), không cấu hình trên frontend.
+2. Kiểm tra trạng thái bộ chỉ mục RAG tại endpoint `GET /api/v1/travel/rag/status` trên backend và chạy `pnpm rag:index` trong `vexeviet-be` nếu chưa nạp vector.
 
-Các đặc tả chi tiết và hướng dẫn tích hợp nằm trong thư mục `docs/` và kho mã nguồn backend đi kèm:
+</details>
 
-- [Thiết kế luồng đặt vé](docs/design/BOOKING-FLOW-DESIGN.md): cấu trúc các bước chọn chuyến, nhập thông tin hành khách và xác nhận đơn.
-- [Đặc tả bố cục 7 mẫu sơ đồ ghế](docs/design/BUS-SEAT-LAYOUTS.md): quy ước tầng, hàng, cột và đánh số ghế theo từng dòng xe.
-- [Hướng dẫn luồng đặt vé và thanh toán Frontend](docs/guides/FE-BOOKING-PAYMENT-FLOW.md): trình tự gọi API từ giữ ghế đến xác nhận thanh toán.
-- [Hướng dẫn tích hợp Backend API](docs/guides/FRONTEND-INTEGRATION.md): chuẩn xác thực JWT, header và xử lý phản hồi lỗi.
-- [Cơ chế giữ ghế tạm thời](docs/guides/SEAT-HOLDING-GUIDE.md): luồng khoá ghế có thời hạn và giải phóng khi hết phiên.
-- [Hướng dẫn kiểm thử Frontend](docs/testing/TESTING-GUIDE.md): quy trình chạy kiểm thử đơn vị và kiểm thử luồng người dùng.
-- [Kho mã nguồn Backend (`vexeviet-be`)](https://github.com/BenWork17/vexeviet-be): API Gateway, 4 microservices, Prisma schema và cấu hình Docker/Render.
+---
+
+## Tài liệu chuyên sâu và đóng góp
+
+- [Thiết kế luồng đặt vé](docs/design/BOOKING-FLOW-DESIGN.md) · [Đặc tả 7 mẫu sơ đồ ghế](docs/design/BUS-SEAT-LAYOUTS.md) · [Luồng đặt vé và thanh toán Frontend](docs/guides/FE-BOOKING-PAYMENT-FLOW.md) · [Tích hợp Backend API](docs/guides/FRONTEND-INTEGRATION.md) · [Cơ chế giữ ghế tạm thời](docs/guides/SEAT-HOLDING-GUIDE.md) · [Hướng dẫn kiểm thử](docs/testing/TESTING-GUIDE.md) · [Kho mã nguồn Backend (`vexeviet-be`)](https://github.com/BenWork17/vexeviet-be)
+
+Dự án áp dụng quy trình **GitHub Flow**:
+
+1. Tách nhánh mới từ `main` (`feat/...`, `fix/...`, `docs/...`), đặt tên nhánh và tiêu đề commit bằng ASCII theo chuẩn Conventional Commits.
+2. Chạy đủ `pnpm typecheck`, `pnpm lint`, `pnpm test:unit` và `pnpm build` không phát sinh lỗi hay cảnh báo trước khi mở Pull Request.
+3. Không sửa trực tiếp các tệp nền ngoài phạm vi (`globals.css`, `package.json`, `pnpm-lock.yaml`) khi không cần thêm phụ thuộc mới.
