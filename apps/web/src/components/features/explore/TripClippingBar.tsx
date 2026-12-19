@@ -7,7 +7,6 @@ import {
   Bus,
   Calendar,
   Check,
-  ChevronDown,
   ChevronUp,
   Clock,
   Compass,
@@ -18,7 +17,6 @@ import {
   Sparkles,
   Ticket,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -28,6 +26,7 @@ import {
   type AiGeneratedTripPlan,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
+import { getShortDestinationName } from './EditorialArticleCard';
 import {
   buildExploreSearchUrl,
   buildExploreTravelUrl,
@@ -122,19 +121,15 @@ export function TripClippingBar({
   const effectiveTravelUrl = buildExploreTravelUrl(effectiveDestination, effectiveOrigin);
 
   const handleRemove = (id: string) => {
-    if (onRemoveDestination) {
-      onRemoveDestination(id);
-    } else {
-      onToggleSelectDestination?.(id);
-    }
+    if (onRemoveDestination) onRemoveDestination(id);
+    else onToggleSelectDestination?.(id);
   };
 
   const handleCopyItinerary = async () => {
-    const text = formatTripPlanForClipboard(plan, customOrigin);
-    const ok = await copyTextToClipboard(text);
+    const ok = await copyTextToClipboard(formatTripPlanForClipboard(plan, customOrigin));
     if (ok) {
       setCopiedItinerary(true);
-      onCopySuccess?.('Đã sao chép toàn bộ lịch trình & dự toán vào clipboard.');
+      onCopySuccess?.('Đã sao chép lịch trình vào clipboard.');
       window.setTimeout(() => setCopiedItinerary(false), 2000);
     }
   };
@@ -154,8 +149,8 @@ export function TripClippingBar({
       setCopiedShareLink(true);
       onCopySuccess?.(
         result === 'shared'
-          ? 'Đã mở chia sẻ hành trình của bạn.'
-          : 'Đã sao chép đường link Sổ tay hành trình!',
+          ? 'Đã chia sẻ sổ tay hành trình.'
+          : 'Đã sao chép liên kết sổ tay hành trình.',
       );
       window.setTimeout(() => setCopiedShareLink(false), 2000);
     }
@@ -164,17 +159,16 @@ export function TripClippingBar({
   const hasSelection =
     selectedDestinationIds.length > 0 || selectedHighlightIds.length > 0;
 
-  // Hide floating bar if nothing selected and drawer is not explicitly opened
   if (!hasSelection && !isDrawerOpen) {
     return null;
   }
 
   return (
     <>
-      {/* Expanded AI Trip Itinerary Drawer / Modal */}
+      {/* Spacious Trip Itinerary Drawer */}
       {isDrawerOpen && (
         <div
-          className="fixed inset-0 z-[var(--z-sheet)] flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-[var(--z-sheet)] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="trip-clipping-drawer-title"
@@ -182,208 +176,145 @@ export function TripClippingBar({
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
         >
-          <div className="hn-sheet-up flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-border-strong bg-background text-foreground shadow-xl sm:rounded-2xl">
-            {/* Drawer Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-double border-border-strong bg-card px-5 py-4 sm:px-7">
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    AI ARTICLE-TO-TRIP CONCIERGE
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    SỔ TAY HÀNH TRÌNH • TỰ ĐỘNG LẬP KẾ HOẠCH VUI CHƠI & VÉ XE
-                  </span>
-                </div>
+          <div className="hn-sheet-up flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-border bg-background text-foreground shadow-2xl sm:rounded-3xl">
+            {/* Clean Drawer Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card px-5 py-4 sm:px-7">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-primary">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sổ tay hành trình AI
+                </span>
                 <h2
                   id="trip-clipping-drawer-title"
-                  className="text-xl text-foreground sm:text-2xl"
+                  className="truncate text-lg text-foreground sm:text-xl"
                 >
                   {plan.editorialTitle}
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleCopyItinerary}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface-soft px-3 text-xs font-bold text-foreground hover:border-primary"
                 >
                   {copiedItinerary ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
-                      <span>Đã chép lịch trình</span>
-                    </>
+                    <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
                   ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      <span>Sao chép lịch trình</span>
-                    </>
+                    <Copy className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   )}
+                  <span className="hidden sm:inline">Sao chép</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleShareTripLink}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface-soft px-3 text-xs font-bold text-foreground hover:border-primary"
                 >
                   {copiedShareLink ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
-                      <span>Đã chép link</span>
-                    </>
+                    <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
                   ) : (
-                    <>
-                      <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      <span>Chia sẻ link</span>
-                    </>
+                    <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   )}
+                  <span className="hidden sm:inline">Chia sẻ</span>
                 </button>
 
                 {hasSelection && onClearAll && (
                   <button
                     type="button"
                     onClick={onClearAll}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface-soft px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:border-destructive hover:text-destructive"
+                    aria-label="Xóa tất cả điểm đã lưu"
+                    title="Xóa tất cả"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-soft text-muted-foreground hover:border-destructive hover:text-destructive"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xóa tất cả</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  aria-label="Thu gọn sổ tay hành trình"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-soft text-foreground transition-colors hover:border-primary hover:text-primary"
+                  aria-label="Đóng sổ tay hành trình"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-soft text-foreground hover:border-primary hover:text-primary"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
-            {/* Scrollable Drawer Body */}
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
+            {/* Scrollable Body */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
               {!hasSelection && (
-                <div className="rounded-xl border border-primary/35 bg-accent/60 p-4 text-xs">
+                <div className="rounded-2xl border border-primary/25 bg-accent/55 p-4 text-xs">
                   <p className="font-bold text-foreground">
-                    Bạn chưa ghim địa danh nào — Đang hiển thị Lịch trình mẫu AI cho Tiêu điểm Trang nhất ({plan.selectedDestinations[0]?.displayLocation}).
+                    Chưa có điểm đến nào được lưu — xem trước lịch trình mẫu hoặc chọn nhanh:
                   </p>
-                  <p className="mt-1 text-muted-foreground">
-                    Bạn có thể bấm &ldquo;Ghim điểm đến&rdquo; hoặc tích chọn các hoạt động vui chơi trên trang báo để AI tự động tổng hợp lộ trình đa điểm cho riêng bạn.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {EXPLORE_DESTINATIONS.slice(0, 4).map((d) => (
                       <button
                         key={d.id}
                         type="button"
                         onClick={() => onToggleSelectDestination?.(d.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-primary hover:text-primary-foreground"
+                        className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-card px-3 py-1 text-xs font-bold text-foreground hover:bg-primary hover:text-primary-foreground"
                       >
                         <Bookmark className="h-3 w-3 text-primary" aria-hidden="true" />
-                        <span>+ Ghim {d.displayLocation}</span>
+                        <span>+ {getShortDestinationName(d)}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Editorial Overview & Budget Breakdown */}
-              <div className="grid gap-4 lg:grid-cols-12">
-                <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 lg:col-span-7">
-                  <div className="space-y-2">
-                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                      TỔNG QUAN LỘ TRÌNH XE KHÁCH & VUI CHƠI
-                    </span>
-                    <p className="text-sm leading-relaxed font-medium text-foreground">
-                      {plan.editorialOverview}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-muted-foreground">
-                        Trục di chuyển:
-                      </span>
-                      <span className="rounded-lg bg-accent px-2.5 py-1 font-mono text-xs font-extrabold text-accent-foreground">
-                        {customOrigin
-                          ? [
-                              customOrigin,
-                              ...plan.selectedDestinations.map((d) => d.province),
-                            ]
-                              .filter((prov, idx, arr) => prov !== arr[idx - 1])
-                              .join(' → ')
-                          : plan.routeSummaryLabel}
-                      </span>
-                    </div>
-
-                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      <span>Xuất phát:</span>
-                      <select
-                        value={customOrigin}
-                        onChange={(e) => setCustomOrigin(e.target.value)}
-                        aria-label="Chọn điểm xuất phát cho hành trình"
-                        className="rounded-lg border border-input bg-field px-2 py-1 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
-                      >
-                        <option value="">Tự động ({plan.primaryOrigin})</option>
-                        {POPULAR_DEPARTURE_ORIGINS.map((city) => (
-                          <option key={city} value={city}>
-                            {city}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                </div>
-
-                {/* 4 Budget Summary Boxes */}
-                <div className="grid grid-cols-2 gap-2.5 lg:col-span-5">
-                  <div className="rounded-xl border border-primary/40 bg-accent/60 p-3">
-                    <span className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                      TỔNG DỰ TOÁN ({plan.totalDays} NGÀY)
-                    </span>
-                    <p className="mt-1 font-mono text-lg font-extrabold text-primary">
+              {/* Compact Summary & Origin Selector */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <div>
+                    <span className="text-muted-foreground">Dự toán ({plan.totalDays} ngày)</span>
+                    <p className="font-mono text-base font-extrabold text-primary">
                       {plan.totalEstimatedCostFormatted}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border bg-card p-3">
-                    <span className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                      VÉ XE KHÁCH VEXÉVIET
-                    </span>
-                    <p className="mt-1 font-mono text-base font-bold text-foreground">
+                  <div className="h-7 w-px bg-border" aria-hidden="true" />
+                  <div>
+                    <span className="text-muted-foreground">Vé xe khách</span>
+                    <p className="font-mono text-sm font-bold text-foreground">
                       {formatVndCurrency(plan.totalBusCost)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border bg-card p-3">
-                    <span className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                      VÉ VUI CHƠI & GIẢI TRÍ
-                    </span>
-                    <p className="mt-1 font-mono text-base font-bold text-foreground">
-                      {formatVndCurrency(plan.totalActivityCost)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border bg-card p-3">
-                    <span className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                      ĂN UỐNG & LƯU TRÚ
-                    </span>
-                    <p className="mt-1 font-mono text-base font-bold text-foreground">
-                      {formatVndCurrency(plan.totalLivingCost)}
+                  <div>
+                    <span className="text-muted-foreground">Vui chơi &amp; lưu trú</span>
+                    <p className="font-mono text-sm font-bold text-foreground">
+                      {formatVndCurrency(plan.totalActivityCost + plan.totalLivingCost)}
                     </p>
                   </div>
                 </div>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Xuất phát:</span>
+                  <select
+                    value={customOrigin}
+                    onChange={(e) => setCustomOrigin(e.target.value)}
+                    aria-label="Chọn điểm xuất phát"
+                    className="rounded-full border border-input bg-field px-3 py-1 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                  >
+                    <option value="">Tự động ({plan.primaryOrigin})</option>
+                    {POPULAR_DEPARTURE_ORIGINS.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
-              {/* Clipped Destinations Chips Row */}
+              {/* Saved Destinations Chips */}
               {hasSelection && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold uppercase text-muted-foreground">
-                    Điểm đến đã ghim ({plan.selectedDestinations.length}):
-                  </span>
                   {plan.selectedDestinations.map((dest) => (
                     <span
                       key={dest.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-card px-3 py-1 text-xs font-bold text-foreground shadow-2xs"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-bold text-foreground"
                     >
                       <button
                         type="button"
@@ -393,13 +324,13 @@ export function TripClippingBar({
                         }}
                         className="hover:text-primary"
                       >
-                        {dest.displayLocation}
+                        {getShortDestinationName(dest)}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRemove(dest.id)}
-                        aria-label={`Bỏ ghim ${dest.displayLocation}`}
-                        className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                        aria-label={`Bỏ lưu ${getShortDestinationName(dest)}`}
+                        className="rounded-full p-0.5 text-muted-foreground hover:text-destructive"
                       >
                         <X className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -408,7 +339,7 @@ export function TripClippingBar({
                 </div>
               )}
 
-              {/* Day-by-Day AI Synthesized Itinerary */}
+              {/* Day-by-Day Clean Timeline */}
               <div className="space-y-4">
                 {plan.days.map((day) => {
                   const dayDest = plan.selectedDestinations.find((d) => d.id === day.destinationId);
@@ -417,135 +348,109 @@ export function TripClippingBar({
                       ? customOrigin.trim()
                       : day.suggestedOrigin;
                   const daySearchUrl = buildExploreSearchUrl(day.province, dayLegOrigin);
+
                   return (
-                  <div
-                    key={day.dayNumber}
-                    className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
-                  >
-                    {/* Day Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-soft px-4 py-3 sm:px-5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 font-mono text-xs font-extrabold text-primary-foreground">
-                          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                          NGÀY {day.dayNumber}
-                        </span>
-                        <h3 className="text-base font-bold text-foreground sm:text-lg">
-                          {day.destinationName}
-                        </h3>
-                        <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-                          <Bus className="mr-1 inline h-3 w-3 text-primary" aria-hidden="true" />
-                          {dayLegOrigin} → {day.province} ({day.busDurationHours}h •{' '}
-                          {formatVndCurrency(day.busPriceVnd)})
-                        </span>
-                      </div>
+                    <div
+                      key={day.dayNumber}
+                      className="overflow-hidden rounded-2xl border border-border/80 bg-card"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-soft px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 font-mono text-[11px] font-bold text-primary-foreground">
+                            <Calendar className="h-3 w-3" aria-hidden="true" />
+                            Ngày {day.dayNumber}
+                          </span>
+                          <h3 className="text-sm font-bold text-foreground sm:text-base">
+                            {day.destinationName}
+                          </h3>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <Bus className="h-3 w-3 text-primary" aria-hidden="true" />
+                            {dayLegOrigin} → {day.province} ({formatVndCurrency(day.busPriceVnd)})
+                          </span>
+                        </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        {dayDest && onOpen3DCamera && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDrawerOpen(false);
-                              onOpen3DCamera(dayDest);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground transition-colors hover:border-primary hover:text-primary"
+                        <div className="flex items-center gap-1.5">
+                          {dayDest && onOpen3DCamera && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrawerOpen(false);
+                                onOpen3DCamera(dayDest);
+                              }}
+                              className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-bold text-foreground hover:border-primary hover:text-primary"
+                            >
+                              <Orbit className="h-3 w-3 text-primary" aria-hidden="true" />
+                              <span>360°</span>
+                            </button>
+                          )}
+                          <Link
+                            href={daySearchUrl}
+                            className="inline-flex h-7 items-center gap-1 rounded-full bg-accent px-2.5 text-[11px] font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground"
                           >
-                            <Orbit className="h-3 w-3 text-primary" aria-hidden="true" />
-                            <span>Cam 360°</span>
-                          </button>
-                        )}
-                        <Link
-                          href={daySearchUrl}
-                          className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground"
-                        >
-                          <Ticket className="h-3 w-3" aria-hidden="true" />
-                          <span>Đặt vé chặng này</span>
-                        </Link>
+                            <Ticket className="h-3 w-3" aria-hidden="true" />
+                            <span>Đặt vé</span>
+                          </Link>
+                        </div>
                       </div>
-                    </div>
 
-                    {/* 3 Time Slots (Morning / Afternoon / Evening) */}
-                    <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
-                      {day.slots.map((slot, sIdx) => (
-                        <div
-                          key={sIdx}
-                          className="flex flex-col justify-between rounded-xl border border-border/80 bg-surface-soft/55 p-3.5"
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-1 font-mono text-[11px]">
-                              <span className="font-extrabold uppercase text-primary">
-                                {slot.timeOfDay}
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                <Clock className="h-3 w-3" aria-hidden="true" />
-                                {slot.timeRange}
-                              </span>
+                      <div className="grid gap-3 p-4 sm:grid-cols-3">
+                        {day.slots.map((slot, sIdx) => (
+                          <div
+                            key={sIdx}
+                            className="flex flex-col justify-between rounded-xl bg-surface-soft/65 p-3"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-primary">{slot.timeOfDay}</span>
+                                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                                  <Clock className="h-3 w-3" aria-hidden="true" />
+                                  {slot.timeRange}
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-xs font-bold text-foreground">
+                                {slot.activityTitle}
+                              </p>
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                                {slot.description}
+                              </p>
                             </div>
-                            <h4 className="text-sm font-bold text-foreground">
-                              {slot.activityTitle}
-                            </h4>
-                            <p className="text-xs leading-relaxed text-muted-foreground">
-                              {slot.description}
-                            </p>
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2 font-mono text-[11px]">
-                            <span className="text-muted-foreground">Chi phí dự kiến:</span>
-                            <span className="font-bold text-foreground">
+                            <div className="mt-2.5 text-right font-mono text-[11px] font-bold text-foreground">
                               {slot.estimatedCostVnd === 0
                                 ? 'Miễn phí'
                                 : formatVndCurrency(slot.estimatedCostVnd)}
-                            </span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-
-                    {/* Per-Day AI Tip */}
-                    <div className="border-t border-border bg-accent/35 px-4 py-2.5 text-xs text-foreground sm:px-5">
-                      <Sparkles
-                        className="mr-1.5 inline h-3.5 w-3.5 text-primary"
-                        aria-hidden="true"
-                      />
-                      <strong>Ghi chú AI Ngày {day.dayNumber}:</strong> {day.aiTip}
-                    </div>
-                  </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* Drawer Sticky Conversion Footer */}
-            <div className="flex flex-col gap-3 border-t border-border-strong bg-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-              <div className="flex items-center gap-2.5 text-xs">
-                <Wallet className="h-5 w-5 text-primary" aria-hidden="true" />
-                <div>
-                  <p className="font-bold text-foreground">
-                    Tổng ngân sách dự kiến {plan.totalDays} ngày:{' '}
-                    <span className="font-mono text-sm text-primary">
-                      {plan.totalEstimatedCostFormatted}
-                    </span>
-                  </p>
-                  <p className="text-muted-foreground">{plan.aiPackingAndTimingTip}</p>
-                </div>
+            {/* Sticky Footer */}
+            <div className="flex flex-col gap-2.5 border-t border-border/80 bg-card px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div className="text-xs text-muted-foreground">
+                Tổng dự kiến:{' '}
+                <strong className="font-mono text-sm text-primary">
+                  {plan.totalEstimatedCostFormatted}
+                </strong>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <Link
                   href={effectiveTravelUrl}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-4 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-surface-soft px-4 text-xs font-bold text-foreground hover:border-primary hover:bg-accent sm:flex-initial"
                 >
                   <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span>Mở trên Bản đồ lịch trình (/travel)</span>
+                  <span>Xem bản đồ</span>
                 </Link>
-
                 <Link
                   href={effectiveSearchUrl}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-primary-deep sm:flex-initial"
                 >
                   <Ticket className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    Tìm vé xe ({effectiveOrigin} → {effectiveDestination})
-                  </span>
+                  <span>Đặt vé xe</span>
                 </Link>
               </div>
             </div>
@@ -553,89 +458,70 @@ export function TripClippingBar({
         </div>
       )}
 
-      {/* Floating Bottom Newspaper Clipping Bar */}
-      {hasSelection && (
+      {/* Slim Floating Bottom Pill (Clears MobileBottomNav + Trợ lý AI FAB on mobile with zero overlap) */}
+      {hasSelection && !isDrawerOpen && (
         <aside
-          aria-label="Sổ tay hành trình đã ghim"
-          className="fixed right-0 bottom-0 left-0 z-[var(--z-floating)] border-t-2 border-double border-primary/50 bg-card/95 px-4 py-3 shadow-lg backdrop-blur-md"
+          aria-label="Sổ tay hành trình đã lưu"
+          className="pointer-events-none fixed inset-x-3 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-[var(--z-floating)] flex justify-center md:inset-x-6 md:bottom-6"
         >
-          <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
-            {/* Left: Selected Destinations & Highlights Summary */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground">
-                <Bookmark className="h-4 w-4 text-primary" aria-hidden="true" />
+          <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-white/10 bg-slate-900/95 py-2 pr-2 pl-3.5 text-white shadow-xl backdrop-blur-md sm:gap-3.5 dark:border-border dark:bg-card/95 dark:text-foreground">
+            {/* Left: Count + Compact Estimate */}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold">
+                <Bookmark className="h-3.5 w-3.5 fill-primary text-primary" aria-hidden="true" />
                 <span>
-                  Sổ Tay Hành Trình: {plan.selectedDestinations.length} điểm đến
-                  {selectedHighlightIds.length > 0
-                    ? ` • ${selectedHighlightIds.length} điểm vui chơi`
-                    : ''}
+                  {plan.selectedDestinations.length} điểm
+                  {selectedHighlightIds.length > 0 ? ` • ${selectedHighlightIds.length} hoạt động` : ''}
                 </span>
-              </div>
+              </span>
 
-              <div className="hidden flex-wrap items-center gap-1.5 md:flex">
-                {plan.selectedDestinations.slice(0, 4).map((dest) => (
+              <div className="hidden min-w-0 items-center gap-1.5 md:flex">
+                {plan.selectedDestinations.slice(0, 2).map((dest) => (
                   <span
                     key={dest.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-soft px-2.5 py-1 text-xs font-semibold text-foreground"
+                    className="inline-flex max-w-[115px] items-center gap-1 rounded-full bg-white/12 px-2.5 py-0.5 text-xs font-medium text-white/90 dark:bg-surface-soft dark:text-foreground"
                   >
-                    <span>{dest.province}</span>
+                    <span className="truncate">{dest.province}</span>
                     <button
                       type="button"
                       onClick={() => handleRemove(dest.id)}
-                      aria-label={`Bỏ chọn ${dest.displayLocation}`}
-                      className="text-muted-foreground hover:text-destructive"
+                      aria-label={`Bỏ lưu ${dest.province}`}
+                      className="shrink-0 opacity-70 hover:text-primary hover:opacity-100"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
                     </button>
                   </span>
                 ))}
-                {plan.selectedDestinations.length > 4 && (
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(true)}
-                    className="rounded-full border border-primary/35 bg-accent px-2.5 py-1 font-mono text-[11px] font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground"
-                  >
-                    +{plan.selectedDestinations.length - 4} điểm nữa
-                  </button>
+                {plan.selectedDestinations.length > 2 && (
+                  <span className="text-xs text-white/70 dark:text-muted-foreground">
+                    +{plan.selectedDestinations.length - 2}
+                  </span>
                 )}
               </div>
+
+              <span className="hidden font-mono text-xs font-bold text-primary-soft sm:inline">
+                {plan.totalEstimatedCostFormatted}
+              </span>
             </div>
 
-            {/* Right: AI Trip Synthesizer Button + Direct /search & /travel Links */}
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-              <span className="font-mono text-xs font-bold text-muted-foreground">
-                Dự toán {plan.totalDays}N:{' '}
-                <strong className="text-primary">{plan.totalEstimatedCostFormatted}</strong>
-              </span>
-
+            {/* Right: 2 Crisp Actions */}
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setDrawerOpen(!isDrawerOpen)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-primary bg-accent px-3.5 py-2 text-xs font-bold text-accent-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+                onClick={() => setDrawerOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/14 px-3.5 text-xs font-bold text-white transition-colors hover:bg-white/25 dark:bg-surface-soft dark:text-foreground dark:hover:bg-accent"
               >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>AI Tự Động Lập Lịch Trình Vui Chơi</span>
-                {isDrawerOpen ? (
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
+                <Sparkles className="h-3.5 w-3.5 text-primary-soft" aria-hidden="true" />
+                <span>Lịch trình</span>
+                <ChevronUp className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
               </button>
 
               <Link
-                href={effectiveTravelUrl}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3.5 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
-              >
-                <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span className="hidden sm:inline">Bản đồ lộ trình</span>
-              </Link>
-
-              <Link
                 href={effectiveSearchUrl}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
               >
                 <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tìm vé xe</span>
+                <span>Đặt xe</span>
               </Link>
             </div>
           </div>

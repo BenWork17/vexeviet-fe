@@ -18,6 +18,9 @@ export {
 
 export {
   EditorialArticleCard,
+  getShortDestinationName,
+  getConciseTagline,
+  formatCompactDuration,
   type EditorialArticleCardProps,
 } from './EditorialArticleCard';
 

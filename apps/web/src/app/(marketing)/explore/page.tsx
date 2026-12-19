@@ -24,6 +24,7 @@ import {
   EditorialNewspaperGrid,
   LeadStoryHero,
   TripClippingBar,
+  getShortDestinationName,
   type CategoryFilterValue,
   type ExploreSortValue,
   type RegionFilterValue,
@@ -68,19 +69,20 @@ function ExplorePageContent() {
       .filter(Boolean);
   }, [searchParams]);
 
-  // Newspaper Masthead Filters
+  // Discovery Filters
   const [selectedRegion, setSelectedRegion] = useState<RegionFilterValue>('Tất cả');
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilterValue>('Tất cả');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<ExploreSortValue>('editorial');
   const [onlyClipped, setOnlyClipped] = useState(false);
 
-  // AI Vibe Matcher & Concierge State
+  // On-Demand AI Vibe Discovery State (Collapsed by default for clean viewport)
+  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
   const [aiPromptQuery, setAiPromptQuery] = useState('');
   const [selectedVibes, setSelectedVibes] = useState<ExploreVibeId[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<'Tất cả' | BudgetLevel>('Tất cả');
 
-  // Persisted Trip Clipping ("Sổ Tay Hành Trình") & Entertainment Checklists
+  // Persisted Saved Destinations & Highlights
   const {
     selectedDestinationIds,
     setSelectedDestinationIds,
@@ -90,18 +92,15 @@ function ExplorePageContent() {
   } = useExplorePersistence(urlTripIds, urlSpotIds);
   const [isTripDrawerOpen, setIsTripDrawerOpen] = useState(false);
 
-  // Full Editorial Reader Modal State
+  // Progressive-Disclosure Detail Modal & 360° Camera Modal
   const [activeArticle, setActiveArticle] = useState<ExploreDestination | null>(null);
-
-  // Interactive 3D Camera / Flycam Modal State
   const [active3DCameraDestination, setActive3DCameraDestination] =
     useState<ExploreDestination | null>(null);
 
   const aiConciergeSectionRef = useRef<HTMLDivElement>(null);
-  const newspaperGridRef = useRef<HTMLDivElement>(null);
+  const gridSectionRef = useRef<HTMLDivElement>(null);
   const handledDeepLinkRef = useRef<string | null>(null);
 
-  // Open deep-linked article (?article=<slug>) or shared trip drawer (?trip=...)
   useEffect(() => {
     const articleSlug = searchParams.get('article');
     const tripParam = searchParams.get('trip');
@@ -111,9 +110,7 @@ function ExplorePageContent() {
 
     if (articleSlug) {
       const target = getDestinationByIdOrSlug(articleSlug);
-      if (target) {
-        setActiveArticle(target);
-      }
+      if (target) setActiveArticle(target);
     } else if (tripParam) {
       setIsTripDrawerOpen(true);
     }
@@ -124,7 +121,6 @@ function ExplorePageContent() {
     selectedVibes.length > 0 ||
     selectedBudget !== 'Tất cả';
 
-  // Compute AI Match Result whenever AI inputs or region filter change
   const aiMatchResult = useMemo(() => {
     return matchDestinationsByAiPromptOrVibe(
       aiPromptQuery,
@@ -134,7 +130,6 @@ function ExplorePageContent() {
     );
   }, [aiPromptQuery, selectedVibes, selectedRegion, selectedBudget]);
 
-  // Active AI Filter badge label for the Masthead
   const activeAiFilterLabel = useMemo(() => {
     if (!isAiFilterActive) return null;
     const parts: string[] = [];
@@ -142,21 +137,16 @@ function ExplorePageContent() {
       const labels = selectedVibes
         .map((id) => EXPLORE_VIBES.find((v) => v.id === id)?.shortLabel)
         .filter(Boolean);
-      if (labels.length > 0) {
-        parts.push(labels.join(', '));
-      }
+      if (labels.length > 0) parts.push(labels.join(', '));
     }
-    if (selectedBudget !== 'Tất cả') {
-      parts.push(`Ngân sách ${selectedBudget}`);
-    }
+    if (selectedBudget !== 'Tất cả') parts.push(selectedBudget);
     if (aiPromptQuery.trim()) {
       const q = aiPromptQuery.trim();
-      parts.push(`"${q.length > 26 ? `${q.slice(0, 26)}…` : q}"`);
+      parts.push(q.length > 20 ? `${q.slice(0, 20)}…` : q);
     }
-    return parts.join(' • ') || 'Đang lọc theo AI';
+    return parts.join(' • ') || 'Gợi ý AI';
   }, [isAiFilterActive, selectedVibes, selectedBudget, aiPromptQuery]);
 
-  // Filter & sort destinations for the Newspaper Grid and Lead Story
   const filteredDestinations = useMemo<
     Array<ExploreDestination | ScoredExploreDestination>
   >(() => {
@@ -166,33 +156,24 @@ function ExplorePageContent() {
     const normalizedSearch = normalizeSearchText(searchQuery);
 
     const filtered = sourceList.filter((dest) => {
-      if (selectedRegion !== 'Tất cả' && dest.region !== selectedRegion) {
-        return false;
-      }
-      if (selectedCategory !== 'Tất cả' && dest.category !== selectedCategory) {
-        return false;
-      }
-      if (onlyClipped && !selectedDestinationIds.includes(dest.id)) {
-        return false;
-      }
+      if (selectedRegion !== 'Tất cả' && dest.region !== selectedRegion) return false;
+      if (selectedCategory !== 'Tất cả' && dest.category !== selectedCategory) return false;
+      if (onlyClipped && !selectedDestinationIds.includes(dest.id)) return false;
       if (normalizedSearch.length > 0) {
         const searchableText = normalizeSearchText(
           [
             dest.title,
             dest.subtitle,
-            dest.standfirst,
             dest.province,
             dest.displayLocation,
             dest.category,
             dest.region,
             dest.vibeTags.join(' '),
             dest.localSpecialties.join(' '),
-            dest.highlights.map((h) => `${h.title} ${h.description}`).join(' '),
+            dest.highlights.map((h) => h.title).join(' '),
           ].join(' '),
         );
-        if (!searchableText.includes(normalizedSearch)) {
-          return false;
-        }
+        if (!searchableText.includes(normalizedSearch)) return false;
       }
       return true;
     });
@@ -218,7 +199,6 @@ function ExplorePageContent() {
     sortBy,
   ]);
 
-  // Determine the Front-Page Lead Story based on current AI or editorial filter state
   const leadDestination = useMemo<
     ExploreDestination | ScoredExploreDestination
   >(() => {
@@ -234,12 +214,6 @@ function ExplorePageContent() {
       ? leadDestination.matchPercentage
       : undefined;
 
-  const leadAiMatchReasons =
-    isAiFilterActive && 'matchReasons' in leadDestination
-      ? leadDestination.matchReasons
-      : undefined;
-
-  // Compute AI-generated trip plan for the TripClippingBar
   const customTripPlan = useMemo(() => {
     return generateAiTripPlanFromSelection(
       selectedDestinationIds,
@@ -247,7 +221,6 @@ function ExplorePageContent() {
     );
   }, [selectedDestinationIds, selectedHighlightIds]);
 
-  // Handlers
   const handleToggleVibe = useCallback((vibeId: ExploreVibeId) => {
     setSelectedVibes((prev) =>
       prev.includes(vibeId) ? prev.filter((item) => item !== vibeId) : [...prev, vibeId],
@@ -266,14 +239,14 @@ function ExplorePageContent() {
           setSelectedHighlightIds((hPrev) =>
             hPrev.filter((hId) => !targetHighlightIds.has(hId)),
           );
-          showInfo('Đã bỏ ghim', `${target.displayLocation} đã được gỡ khỏi Sổ tay hành trình.`);
+          showInfo('Đã bỏ lưu', `Đã gỡ ${getShortDestinationName(target)} khỏi sổ tay.`);
         }
       } else {
         setSelectedDestinationIds((prev) =>
           prev.includes(destinationId) ? prev : [...prev, destinationId],
         );
         if (target) {
-          showSuccess('Đã ghim vào Sổ tay', `Đã thêm ${target.displayLocation} vào hành trình của bạn.`);
+          showSuccess('Đã lưu vào sổ tay', getShortDestinationName(target));
         }
       }
     },
@@ -296,15 +269,9 @@ function ExplorePageContent() {
 
   const handleSelectMultipleDestinations = useCallback(
     (destinationIds: string[]) => {
-      setSelectedDestinationIds((prev) => {
-        const merged = new Set([...prev, ...destinationIds]);
-        return Array.from(merged);
-      });
+      setSelectedDestinationIds((prev) => Array.from(new Set([...prev, ...destinationIds])));
       setIsTripDrawerOpen(true);
-      showSuccess(
-        'Đã ghim gợi ý AI',
-        `Đã tổng hợp ${destinationIds.length} điểm đến nổi bật vào Sổ tay hành trình.`,
-      );
+      showSuccess('Đã lưu gợi ý AI', `Đã thêm ${destinationIds.length} điểm đến vào sổ tay.`);
     },
     [setSelectedDestinationIds, showSuccess],
   );
@@ -318,14 +285,12 @@ function ExplorePageContent() {
           : [...prev, highlightId],
       );
 
-      // Only auto-clip parent destination when CHECKING a highlight (not when unchecking)
       if (!isCurrentlySelected) {
         const parentDestinationId =
           destinationId ??
           EXPLORE_DESTINATIONS.find((d) =>
             d.highlights.some((h) => h.id === highlightId),
           )?.id;
-
         if (parentDestinationId) {
           setSelectedDestinationIds((prev) =>
             prev.includes(parentDestinationId) ? prev : [...prev, parentDestinationId],
@@ -340,7 +305,7 @@ function ExplorePageContent() {
     resetPersistence();
     setOnlyClipped(false);
     setIsTripDrawerOpen(false);
-    showInfo('Đã xóa Sổ tay', 'Toàn bộ điểm đến và hoạt động đã ghim đã được làm trống.');
+    showInfo('Đã làm trống sổ tay', 'Toàn bộ điểm đến đã lưu đã được xóa.');
   }, [resetPersistence, showInfo]);
 
   const handleResetAi = useCallback(() => {
@@ -363,45 +328,16 @@ function ExplorePageContent() {
   const handleAiMatchChange = useCallback(
     (result: AiMatchResult, isActive: boolean) => {
       if (!isActive) return;
-      const topName = result.matches[0]?.displayLocation;
+      const top = result.matches[0];
       showSuccess(
-        'AI đã biên tập trang báo',
-        topName
-          ? `Tìm thấy ${result.matches.length} địa danh hợp gu — nổi bật nhất: ${topName}.`
-          : `Đã cập nhật ${result.matches.length} gợi ý điểm đến.`,
+        'Đã cập nhật gợi ý AI',
+        top
+          ? `Nổi bật nhất: ${getShortDestinationName(top)} (${top.matchPercentage}% hợp gu).`
+          : `Tìm thấy ${result.matches.length} điểm đến phù hợp.`,
       );
-      newspaperGridRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
+      gridSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     [showSuccess],
-  );
-
-  const handleTickerClick = useCallback(
-    (index: number) => {
-      if (index === 0) {
-        handleResetAllFilters();
-        newspaperGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else if (index === 1) {
-        setSelectedRegion('Tất cả');
-        setSelectedCategory('Tất cả');
-        setSearchQuery('');
-        setSelectedVibes(['healing', 'photography']);
-        setAiPromptQuery('Săn mây sương sớm Sa Pa Đà Lạt');
-        aiConciergeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else if (index === 2) {
-        setSelectedRegion('Tất cả');
-        setSearchQuery('Đà Lạt');
-        newspaperGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else {
-        setSelectedRegion('Miền Trung');
-        setSelectedCategory('Di sản & Văn hóa');
-        setSearchQuery('');
-        newspaperGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    },
-    [handleResetAllFilters],
   );
 
   const handleShareArticle = useCallback(
@@ -413,41 +349,39 @@ function ExplorePageContent() {
         url,
       });
       if (outcome === 'copied') {
-        showSuccess('Đã sao chép liên kết', `Sẵn sàng gửi bài viết ${destination.displayLocation} cho bạn bè.`);
+        showSuccess('Đã sao chép liên kết', getShortDestinationName(destination));
       } else if (outcome === 'shared') {
-        showSuccess('Đã chia sẻ bài viết', destination.displayLocation);
+        showSuccess('Đã chia sẻ', getShortDestinationName(destination));
       }
     },
     [showSuccess],
   );
 
-  const handleScrollToAiConcierge = useCallback(() => {
-    aiConciergeSectionRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
+  const handleToggleAiPanel = useCallback(() => {
+    setIsAiPanelOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        window.requestAnimationFrame(() => {
+          aiConciergeSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'nearest',
+          });
+        });
+      }
+      return next;
     });
   }, []);
 
-  const handleReadArticle = useCallback((destination: ExploreDestination) => {
-    setActiveArticle(destination);
-  }, []);
-
-  const handleCloseArticleModal = useCallback(() => {
-    setActiveArticle(null);
-  }, []);
-
-  const handleOpen3DCamera = useCallback((destination: ExploreDestination) => {
-    setActive3DCameraDestination(destination);
-  }, []);
-
-  const handleClose3DCamera = useCallback(() => {
-    setActive3DCameraDestination(null);
-  }, []);
+  const sectionTitle = onlyClipped
+    ? 'Điểm đến đã lưu'
+    : selectedRegion !== 'Tất cả'
+      ? `Điểm đến ${selectedRegion}`
+      : 'Khám phá tất cả điểm đến';
 
   return (
-    <div className="min-h-screen bg-background pb-24 text-foreground">
+    <div className="min-h-screen bg-background pb-44 text-foreground md:pb-24">
       <FadeIn>
-        {/* 1. Newspaper Masthead, Weather/Season Ticker & Filter Bar */}
+        {/* 1. Airy Discovery Header & Filter Bar */}
         <EditorialMasthead
           selectedRegion={selectedRegion}
           onRegionChange={setSelectedRegion}
@@ -463,30 +397,29 @@ function ExplorePageContent() {
           filteredArticlesCount={filteredDestinations.length}
           selectedTripCount={selectedDestinationIds.length}
           onOpenTripDrawer={() => setIsTripDrawerOpen(true)}
-          onScrollToAiConcierge={handleScrollToAiConcierge}
+          onToggleAiPanel={handleToggleAiPanel}
+          isAiPanelOpen={isAiPanelOpen}
           onResetFilters={handleResetAllFilters}
           onClearAiFilter={handleResetAi}
-          onTickerClick={handleTickerClick}
           activeAiFilterLabel={activeAiFilterLabel}
         />
 
-        {/* 2. Front-Page Cover Story / Lead Feature (hidden when active filter yields 0 results) */}
+        {/* 2. Full-Bleed Photographic Hero Spotlight */}
         {filteredDestinations.length > 0 && (
           <LeadStoryHero
             destination={leadDestination}
             isSelected={selectedDestinationIds.includes(leadDestination.id)}
             onToggleSelect={handleToggleSelectDestination}
-            onReadArticle={handleReadArticle}
-            onOpen3DCamera={handleOpen3DCamera}
+            onReadArticle={setActiveArticle}
+            onOpen3DCamera={setActive3DCameraDestination}
             onShareArticle={handleShareArticle}
             selectedHighlightIds={selectedHighlightIds}
             onToggleHighlight={handleToggleHighlight}
             aiMatchPercentage={leadAiMatchPercentage}
-            aiMatchReasons={leadAiMatchReasons}
           />
         )}
 
-        {/* 3. Interactive AI Vibe & Persona Matcher + Next-Gen AI Showcase */}
+        {/* 3. Compact Inline Vibe Strip + Collapsible AI Drawer */}
         <div ref={aiConciergeSectionRef}>
           <AiExploreConcierge
             promptQuery={aiPromptQuery}
@@ -503,62 +436,53 @@ function ExplorePageContent() {
             selectedDestinationIds={selectedDestinationIds}
             onToggleSelectDestination={handleToggleSelectDestination}
             onSelectMultipleDestinations={handleSelectMultipleDestinations}
-            onReadArticle={handleReadArticle}
-            onOpen3DCamera={handleOpen3DCamera}
+            onReadArticle={setActiveArticle}
+            onOpen3DCamera={setActive3DCameraDestination}
             onOpenTripDrawer={() => setIsTripDrawerOpen(true)}
             onResetAi={handleResetAi}
+            isOpen={isAiPanelOpen}
+            onOpenChange={setIsAiPanelOpen}
           />
         </div>
 
-        {/* 4. Multi-Column Editorial Newspaper Grid with Entertainment Checklists */}
-        <div ref={newspaperGridRef}>
+        {/* 4. Visual-First Photo Destination Grid */}
+        <div ref={gridSectionRef}>
           <EditorialNewspaperGrid
             destinations={filteredDestinations}
             selectedDestinationIds={selectedDestinationIds}
             onToggleSelectDestination={handleToggleSelectDestination}
-            onReadArticle={handleReadArticle}
-            onOpen3DCamera={handleOpen3DCamera}
+            onReadArticle={setActiveArticle}
+            onOpen3DCamera={setActive3DCameraDestination}
             onShareArticle={handleShareArticle}
             selectedHighlightIds={selectedHighlightIds}
             onToggleHighlight={handleToggleHighlight}
             showAiMatchBadge={isAiFilterActive}
             onResetFilters={handleResetAllFilters}
-            sectionTitle={
-              onlyClipped
-                ? 'Danh Sách Địa Danh Bạn Đã Ghim Trong Sổ Tay'
-                : selectedRegion !== 'Tất cả'
-                  ? `Ấn Phẩm Chuyên Đề ${selectedRegion}: Danh Lam & Điểm Vui Chơi`
-                  : 'Chuyên Mục Danh Lam Thắng Cảnh & Điểm Vui Chơi Giải Trí'
-            }
-            sectionSubtitle={
-              isAiFilterActive
-                ? aiMatchResult.editorialSummary
-                : 'Tích chọn các hoạt động vui chơi bạn yêu thích ngay trên từng bài báo để AI tổng hợp lộ trình & dự toán chi phí xe khách.'
-            }
+            sectionTitle={sectionTitle}
           />
         </div>
       </FadeIn>
 
-      {/* 5. Full Editorial Article Reader Modal */}
+      {/* 5. Progressive-Disclosure Tabbed Detail Modal */}
       <DestinationArticleModal
         destination={activeArticle}
         isOpen={Boolean(activeArticle)}
-        onClose={handleCloseArticleModal}
+        onClose={() => setActiveArticle(null)}
         isSelected={
           activeArticle ? selectedDestinationIds.includes(activeArticle.id) : false
         }
         onToggleSelect={handleToggleSelectDestination}
         selectedHighlightIds={selectedHighlightIds}
         onToggleHighlight={handleToggleHighlight}
-        onSelectDestination={handleReadArticle}
+        onSelectDestination={setActiveArticle}
         onShareArticle={handleShareArticle}
       />
 
-      {/* 6. Interactive 3D Camera / Flycam Viewfinder Modal */}
+      {/* 6. Interactive 360° Camera Modal */}
       <Destination3DCameraModal
         destination={active3DCameraDestination}
         isOpen={Boolean(active3DCameraDestination)}
-        onClose={handleClose3DCamera}
+        onClose={() => setActive3DCameraDestination(null)}
         isSelected={
           active3DCameraDestination
             ? selectedDestinationIds.includes(active3DCameraDestination.id)
@@ -569,15 +493,15 @@ function ExplorePageContent() {
         onToggleHighlight={handleToggleHighlight}
       />
 
-      {/* 7. Floating "Sổ Tay Hành Trình" & AI Multi-Day Trip Planner Drawer */}
+      {/* 7. Slim Floating Saved-Destinations Bar & Itinerary Drawer */}
       <TripClippingBar
         selectedDestinationIds={selectedDestinationIds}
         selectedHighlightIds={selectedHighlightIds}
         onRemoveDestination={handleRemoveDestination}
         onToggleSelectDestination={handleToggleSelectDestination}
         onClearAll={handleClearAllClippings}
-        onReadArticle={handleReadArticle}
-        onOpen3DCamera={handleOpen3DCamera}
+        onReadArticle={setActiveArticle}
+        onOpen3DCamera={setActive3DCameraDestination}
         onCopySuccess={(msg) => showSuccess('Thành công', msg)}
         isOpen={isTripDrawerOpen}
         onOpenChange={setIsTripDrawerOpen}
@@ -592,7 +516,7 @@ export default function ExplorePage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-background">
-          <Spinner size="md" label="Đang tải chuyên trang Khám Phá Việt Nam" />
+          <Spinner size="md" label="Đang tải trang Khám phá Việt Nam" />
         </div>
       }
     >

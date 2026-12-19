@@ -51,6 +51,29 @@
   background-color: color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
-.explore-masthead-title {
-  margin-inline: auto;
+.explore-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.explore-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.explore-hero-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.06) 35%,
+    rgba(15, 23, 42, 0.54) 70%,
+    rgba(15, 23, 42, 0.88) 100%
+  );
+}
+
+.explore-card-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0) 38%
+  );
 }

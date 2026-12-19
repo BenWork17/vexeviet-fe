@@ -6,6 +6,7 @@ import type { MapRef } from '@/components/ui/map';
 import {
   buildGoogleStreetViewEmbedUrl,
   buildGoogleStreetViewExternalUrl,
+  resolveStreetViewHeading,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
 import {
@@ -29,19 +30,18 @@ export function useCameraChoreography(destination: ExploreDestination) {
   const [cameraMode, setCameraMode] = useState<CameraMode>('streetview');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
-  // Street View state
+  // Street View state — mini-map collapsed by default for >=90% unobstructed canvas
   const [svResetCounter, setSvResetCounter] = useState<number>(0);
   const [svLoading, setSvLoading] = useState<boolean>(true);
   const [svTimedOut, setSvTimedOut] = useState<boolean>(false);
+  const [miniMapOpen, setMiniMapOpen] = useState<boolean>(false);
   const [miniMapExpanded, setMiniMapExpanded] = useState<boolean>(false);
   const [miniMapPinned, setMiniMapPinned] = useState<boolean>(false);
 
   // 360° Interactive Sphere state
-  const [yaw, setYaw] = useState<number>(
-    normalizeAngle360(activeVantage.streetViewHeading ?? activeVantage.bearing ?? 0),
-  );
+  const [yaw, setYaw] = useState<number>(() => resolveStreetViewHeading(activeVantage));
   const [spherePitch, setSpherePitch] = useState<number>(activeVantage.streetViewPitch ?? 0);
-  const [fovZoom, setFovZoom] = useState<number>(1.25);
+  const [fovZoom, setFovZoom] = useState<number>(1.22);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isAutoPanning, setIsAutoPanning] = useState<boolean>(false);
   const [lighting, setLighting] = useState<LightingPreset>('day');
@@ -52,20 +52,19 @@ export function useCameraChoreography(destination: ExploreDestination) {
   const dragStartRef = useRef<{ x: number; y: number; startYaw: number; startPitch: number } | null>(
     null,
   );
-  const sphereStageRef = useRef<HTMLDivElement | null>(null);
+  const sphereStageRef = useRef<HTMLDivElement>(null);
 
-  // Flycam 3D Map state
+  // Flycam 3D Map state (uses true scenic `coordinates`, not road-snapped `streetViewLatLng`)
   const [basemapMode, setBasemapMode] = useState<BasemapStyleMode>('satellite');
   const [mapPitch, setMapPitch] = useState<number>(activeVantage.pitch || 65);
   const [mapBearing, setMapBearing] = useState<number>(activeVantage.bearing || -30);
   const [mapZoom, setMapZoom] = useState<number>(activeVantage.zoom || 15);
   const [isOrbitingMap, setIsOrbitingMap] = useState<boolean>(false);
-  const [activeHotspotId, setActiveHotspotId] = useState<string | null>(
-    destination.highlights[0]?.id ?? null,
-  );
+  const [flycamControlsOpen, setFlycamControlsOpen] = useState<boolean>(false);
+  const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
 
-  const mapRef = useRef<MapRef | null>(null);
-  const miniMapRef = useRef<MapRef | null>(null);
+  const mapRef = useRef<MapRef>(null);
+  const miniMapRef = useRef<MapRef>(null);
 
   useEffect(() => {
     const first = vantagePoints[0];
@@ -74,30 +73,31 @@ export function useCameraChoreography(destination: ExploreDestination) {
     setSvLoading(true);
     setSvTimedOut(false);
     setSvResetCounter((c) => c + 1);
-    setYaw(normalizeAngle360(first.streetViewHeading ?? first.bearing ?? 0));
+    setMiniMapOpen(false);
+    setYaw(resolveStreetViewHeading(first));
     setSpherePitch(first.streetViewPitch ?? 0);
     setSphereImgSrc(first.panorama360Url || first.imageUrl);
     setMapPitch(first.pitch || 65);
     setMapBearing(first.bearing || -30);
     setMapZoom(first.zoom || 15);
-    setActiveHotspotId(destination.highlights[0]?.id ?? null);
-  }, [destination.id, vantagePoints, destination.highlights]);
+    setActiveHotspotId(null);
+  }, [destination.id, vantagePoints]);
 
   useEffect(() => {
     setSphereImgSrc(activeVantage.panorama360Url || activeVantage.imageUrl);
   }, [activeVantage.panorama360Url, activeVantage.imageUrl]);
 
-  // Fallback timeout if Street View iframe takes too long or is blocked by network/policy
+  // Fallback notice if Street View iframe takes too long or is blocked by network/policy
   useEffect(() => {
     if (cameraMode !== 'streetview' || !svLoading) return undefined;
     const timeoutId = window.setTimeout(() => {
       setSvLoading(false);
       setSvTimedOut(true);
-    }, 5500);
+    }, 6500);
     return () => window.clearTimeout(timeoutId);
   }, [cameraMode, svLoading, activeVantage.id, svResetCounter]);
 
-  // Attach non-passive wheel listener for smooth zoom without React passive-listener console warnings
+  // Non-passive wheel listener for smooth zoom without React passive-listener warnings
   useEffect(() => {
     if (cameraMode !== 'sphere-360') return undefined;
     const el = sphereStageRef.current;
@@ -119,35 +119,38 @@ export function useCameraChoreography(destination: ExploreDestination) {
 
   const handleSelectVantage = useCallback(
     (index: number) => {
-      const safeIndex = ((index % vantagePoints.length) + vantagePoints.length) % vantagePoints.length;
+      const safeIndex =
+        ((index % vantagePoints.length) + vantagePoints.length) % vantagePoints.length;
       const target = vantagePoints[safeIndex];
       if (!target) return;
 
       setIsStepping(true);
-      window.setTimeout(() => setIsStepping(false), 320);
+      window.setTimeout(() => setIsStepping(false), 280);
 
       setSelectedVantageIndex(safeIndex);
       setSvLoading(true);
       setSvTimedOut(false);
-      setYaw(normalizeAngle360(target.streetViewHeading ?? target.bearing ?? 0));
+      setYaw(resolveStreetViewHeading(target));
       setSpherePitch(target.streetViewPitch ?? 0);
       setMapPitch(target.pitch || 65);
       setMapBearing(target.bearing || -30);
       setMapZoom(target.zoom || 15);
 
-      const [lat, lng] = target.streetViewLatLng ?? target.coordinates;
+      const [flyLat, flyLng] = target.coordinates;
+      const [svLat, svLng] = target.streetViewLatLng ?? target.coordinates;
+
       mapRef.current?.flyTo({
-        center: [lng, lat],
+        center: [flyLng, flyLat],
         pitch: target.pitch || 65,
         bearing: target.bearing || 0,
         zoom: target.zoom || 15.2,
-        duration: 1500,
+        duration: 1400,
         essential: true,
       });
       miniMapRef.current?.flyTo({
-        center: [lng, lat],
+        center: [svLng, svLat],
         zoom: 13.5,
-        duration: 900,
+        duration: 800,
         essential: true,
       });
     },
@@ -157,7 +160,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
   useEffect(() => {
     if (cameraMode === 'sphere-360' && isAutoPanning && !isDragging) {
       const timer = window.setInterval(() => {
-        setYaw((prev) => normalizeAngle360(prev + 0.65));
+        setYaw((prev) => normalizeAngle360(prev + 0.55));
       }, 30);
       return () => window.clearInterval(timer);
     }
@@ -165,7 +168,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
     if (cameraMode === 'flycam-map' && isOrbitingMap) {
       const timer = window.setInterval(() => {
         setMapBearing((prev) => {
-          const next = normalizeAngle360(prev + 1.2);
+          const next = normalizeAngle360(prev + 1.0);
           mapRef.current?.rotateTo(next, { duration: 0 });
           return next;
         });
@@ -237,9 +240,9 @@ export function useCameraChoreography(destination: ExploreDestination) {
       setSvResetCounter((c) => c + 1);
     } else if (cameraMode === 'sphere-360') {
       setIsAutoPanning(false);
-      setYaw(normalizeAngle360(activeVantage.streetViewHeading ?? activeVantage.bearing ?? 0));
+      setYaw(resolveStreetViewHeading(activeVantage));
       setSpherePitch(activeVantage.streetViewPitch ?? 0);
-      setFovZoom(1.25);
+      setFovZoom(1.22);
     } else {
       setIsOrbitingMap(false);
       handleSelectVantage(selectedVantageIndex);
@@ -247,14 +250,14 @@ export function useCameraChoreography(destination: ExploreDestination) {
   };
 
   const highlightHotspots = useMemo(() => {
-    const [baseLat, baseLng] = activeVantage.streetViewLatLng ?? destination.coordinates;
-    const yawSlots = [15, 105, 195, 285];
-    const pitchSlots = [4, -4, 6, -2];
+    const [baseLat, baseLng] = activeVantage.coordinates;
+    const yawSlots = [20, 110, 200, 290];
+    const pitchSlots = [4, -3, 5, -2];
     const mapOffsets: Array<[number, number]> = [
-      [0.0024, -0.0028],
-      [-0.0028, 0.0034],
-      [0.0036, 0.0032],
-      [-0.002, -0.0036],
+      [0.0022, -0.0024],
+      [-0.0024, 0.003],
+      [0.0032, 0.0028],
+      [-0.0018, -0.0032],
     ];
     return destination.highlights.map((hl, idx) => {
       const offset = mapOffsets[idx % mapOffsets.length]!;
@@ -277,13 +280,17 @@ export function useCameraChoreography(destination: ExploreDestination) {
 
   const lightingFilterClass =
     lighting === 'dawn'
-      ? 'sepia-[.16] saturate-[1.25] hue-rotate-[-8deg] brightness-105'
+      ? 'sepia-[.16] saturate-[1.22] hue-rotate-[-8deg] brightness-105'
       : lighting === 'sunset'
-        ? 'sepia-[.26] saturate-[1.4] contrast-[1.06] brightness-95'
-        : 'saturate-[1.08] contrast-[1.02]';
+        ? 'sepia-[.24] saturate-[1.35] contrast-[1.06] brightness-95'
+        : 'saturate-[1.06] contrast-[1.02]';
 
   const svEmbedUrl = useMemo(() => buildGoogleStreetViewEmbedUrl(activeVantage), [activeVantage]);
-  const svExternalUrl = useMemo(() => buildGoogleStreetViewExternalUrl(activeVantage), [activeVantage]);
+  const svExternalUrl = useMemo(
+    () => buildGoogleStreetViewExternalUrl(activeVantage),
+    [activeVantage],
+  );
+  const activeHeading = useMemo(() => resolveStreetViewHeading(activeVantage), [activeVantage]);
   const searchUrl = buildExploreSearchUrl(destination.province, destination.suggestedOrigin);
   const travelUrl = buildExploreTravelUrl(destination.province, destination.suggestedOrigin);
   const stripTranslatePercent = -(normalizeAngle360(yaw) / 360) * 100;
@@ -292,6 +299,7 @@ export function useCameraChoreography(destination: ExploreDestination) {
     vantagePoints,
     selectedVantageIndex,
     activeVantage,
+    activeHeading,
     cameraMode,
     setCameraMode,
     isFullscreen,
@@ -301,6 +309,8 @@ export function useCameraChoreography(destination: ExploreDestination) {
     setSvLoading,
     svTimedOut,
     setSvTimedOut,
+    miniMapOpen,
+    setMiniMapOpen,
     miniMapExpanded,
     setMiniMapExpanded,
     miniMapPinned,
@@ -327,6 +337,8 @@ export function useCameraChoreography(destination: ExploreDestination) {
     setMapZoom,
     isOrbitingMap,
     setIsOrbitingMap,
+    flycamControlsOpen,
+    setFlycamControlsOpen,
     activeHotspotId,
     setActiveHotspotId,
     mapRef,

@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  BookOpen,
   Bookmark,
   Bus,
   Check,
@@ -12,6 +11,7 @@ import {
   Clock,
   Compass,
   MapPin,
+  MessageSquareText,
   Orbit,
   Play,
   Share2,
@@ -21,6 +21,7 @@ import {
   Ticket,
   Utensils,
   Volume2,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -28,7 +29,12 @@ import {
   formatVndCurrency,
   type ExploreDestination,
 } from '@/lib/data/explore-destinations';
+import { openAiChatbot } from '@/components/features/ai-chatbot/chatbot-events';
 import { Destination3DCameraView } from './Destination3DCameraModal';
+import {
+  formatCompactDuration,
+  getShortDestinationName,
+} from './EditorialArticleCard';
 import {
   formatAudioClock,
   useSpeechNarration,
@@ -55,6 +61,8 @@ export interface DestinationArticleModalProps {
   onShareArticle?: (destination: ExploreDestination) => void;
 }
 
+type ModalTab = 'overview' | 'highlights' | 'tips' | 'camera-3d';
+
 const FALLBACK_MODAL_IMG =
   'https://placehold.co/1200x750/faf9f7/c2410c?text=VeXeViet+Discovery';
 
@@ -74,7 +82,9 @@ export function DestinationArticleModal({
   const activeDestination = propDestination ?? article ?? null;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [brokenImageUrls, setBrokenImageUrls] = useState<Set<string>>(() => new Set());
-  const [activeTab, setActiveTab] = useState<'article' | 'camera-3d'>(initialTab);
+  const [activeTab, setActiveTab] = useState<ModalTab>(
+    initialTab === 'camera-3d' ? 'camera-3d' : 'overview',
+  );
   const [copiedShare, setCopiedShare] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -84,28 +94,24 @@ export function DestinationArticleModal({
   useEffect(() => {
     setActiveImageIndex(0);
     setBrokenImageUrls(new Set());
-    setActiveTab(initialTab);
+    setActiveTab(initialTab === 'camera-3d' ? 'camera-3d' : 'overview');
     setCopiedShare(false);
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [activeDestination?.id, initialTab]);
 
-  // Stop narration when modal closes or user switches to 3D Camera tab
   useEffect(() => {
-    if (!isOpen || !activeDestination || activeTab !== 'article') {
+    if (!isOpen || !activeDestination || activeTab !== 'overview') {
       stopNarration();
     }
   }, [isOpen, activeDestination, activeTab, stopNarration]);
 
   useEffect(() => {
     if (!activeDestination || !isOpen) return;
-
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
+      if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
@@ -129,11 +135,15 @@ export function DestinationArticleModal({
 
   if (!activeDestination || !isOpen) return null;
 
+  const shortName = getShortDestinationName(activeDestination);
+  const compactDuration = formatCompactDuration(activeDestination);
   const allImages = Array.from(
     new Set([activeDestination.heroImage, ...(activeDestination.gallery || [])]),
   );
   const rawCurrentImage = allImages[activeImageIndex] || activeDestination.heroImage;
-  const currentImage = brokenImageUrls.has(rawCurrentImage) ? FALLBACK_MODAL_IMG : rawCurrentImage;
+  const currentImage = brokenImageUrls.has(rawCurrentImage)
+    ? FALLBACK_MODAL_IMG
+    : rawCurrentImage;
 
   const searchUrl = buildExploreSearchUrl(
     activeDestination.province,
@@ -181,21 +191,23 @@ export function DestinationArticleModal({
 
   const handleSelectAllHighlights = () => {
     if (!onToggleHighlight) return;
-    const allChecked =
-      checkedHighlights.length === activeDestination.highlights.length;
+    const allChecked = checkedHighlights.length === activeDestination.highlights.length;
     activeDestination.highlights.forEach((hl) => {
-      const isCurrentlyChecked = selectedHighlightIds.includes(hl.id);
-      if (allChecked && isCurrentlyChecked) {
-        onToggleHighlight(hl.id, activeDestination.id);
-      } else if (!allChecked && !isCurrentlyChecked) {
-        onToggleHighlight(hl.id, activeDestination.id);
-      }
+      const checked = selectedHighlightIds.includes(hl.id);
+      if (allChecked && checked) onToggleHighlight(hl.id, activeDestination.id);
+      else if (!allChecked && !checked) onToggleHighlight(hl.id, activeDestination.id);
     });
   };
 
+  const tabs: Array<{ id: Exclude<ModalTab, 'camera-3d'>; label: string }> = [
+    { id: 'overview', label: 'Tổng quan' },
+    { id: 'highlights', label: `Điểm nổi bật (${activeDestination.highlights.length})` },
+    { id: 'tips', label: 'Mẹo & Di chuyển' },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs sm:p-5"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-article-title"
@@ -203,225 +215,170 @@ export function DestinationArticleModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="hn-sheet-up relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-background text-foreground shadow-xl">
-        {/* Sticky Top Newspaper Edition Bar + Tab Switcher (Bài báo vs Góc Cam 3D) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-double border-border-strong bg-card px-5 py-3.5 sm:px-7">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded bg-primary px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground">
-              {activeDestination.editionNumber}
-            </span>
-            <div
-              className="inline-flex rounded-xl border border-border bg-surface-soft p-0.5"
-              role="tablist"
-              aria-label="Chuyển chế độ đọc bài viết hoặc xem Góc Cam 3D"
+      <div className="hn-sheet-up relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-border bg-background text-foreground shadow-2xl sm:rounded-3xl">
+        {/* Clean Sticky Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-border/80 bg-card px-5 py-4 sm:px-7">
+          <div className="min-w-0">
+            <h2
+              id="modal-article-title"
+              className="truncate text-xl leading-tight text-foreground sm:text-2xl"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'article'}
-                onClick={() => setActiveTab('article')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
-                  activeTab === 'article'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Bài báo chuyên sâu</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'camera-3d'}
-                onClick={() => setActiveTab('camera-3d')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
-                  activeTab === 'camera-3d'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Street View 360°</span>
-              </button>
-            </div>
+              {shortName}
+            </h2>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>
+                {activeDestination.province} • {activeDestination.region}
+              </span>
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={handleShare}
-              aria-label={`Chia sẻ bài viết ${activeDestination.displayLocation}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+              onClick={() => setActiveTab(activeTab === 'camera-3d' ? 'overview' : 'camera-3d')}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
+                activeTab === 'camera-3d'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-primary/35 bg-accent text-accent-foreground hover:bg-primary hover:text-primary-foreground'
+              }`}
             >
-              {copiedShare ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden="true" />
-                  <span className="hidden sm:inline">Đã chép link</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span className="hidden sm:inline">Chia sẻ</span>
-                </>
-              )}
+              <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {activeTab === 'camera-3d' ? 'Quay lại bài' : 'Xem 360°'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => onToggleSelect?.(activeDestination.id)}
               aria-pressed={isSelected}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
                 isSelected
                   ? 'bg-primary text-primary-foreground'
-                  : 'border border-primary/40 bg-accent text-accent-foreground hover:bg-primary hover:text-primary-foreground'
+                  : 'border border-border bg-surface-soft text-foreground hover:border-primary'
               }`}
             >
               {isSelected ? (
-                <>
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Đã ghim hành trình</span>
-                </>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <>
-                  <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ghim vào sổ tay</span>
-                </>
+                <Bookmark className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{isSelected ? 'Đã lưu' : 'Lưu vào sổ tay'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label={`Chia sẻ ${shortName}`}
+              title="Chia sẻ"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-soft text-foreground transition-colors hover:border-primary hover:text-primary"
+            >
+              {copiedShare ? (
+                <Check className="h-4 w-4 text-success-ink" aria-hidden="true" />
+              ) : (
+                <Share2 className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Đóng bài viết"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-soft text-foreground transition-colors hover:border-primary hover:text-primary"
+              aria-label="Đóng"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-soft text-foreground transition-colors hover:border-primary hover:text-primary"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Body: Switches between Editorial Article and Embedded 3D Camera Viewfinder */}
-        <div ref={scrollContainerRef} className="flex-1 space-y-6 overflow-y-auto px-5 py-6 sm:px-8">
-          {activeTab === 'camera-3d' ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-primary">
-                    TRẢI NGHIỆM NHÌN XUNG QUANH 360° • {activeDestination.displayLocation}
-                  </span>
-                  <h2 id="modal-article-title" className="text-xl text-foreground sm:text-2xl">
-                    Street View 360° &amp; Flycam Thực Tế Tại Điểm Đến
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('article')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-card px-3.5 py-2 text-xs font-bold text-foreground hover:border-primary hover:text-primary"
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Quay lại đọc bài báo</span>
-                </button>
-              </div>
+        {/* Progressive-Disclosure Tab Bar */}
+        <div
+          className="explore-no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-border/70 bg-card px-5 sm:px-7"
+          role="tablist"
+          aria-label="Nội dung chi tiết điểm đến"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  scrollContainerRef.current?.scrollTo({ top: 0 });
+                }}
+                className={`relative shrink-0 px-3.5 py-3 text-xs font-bold transition-colors sm:text-sm ${
+                  active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-3 bottom-0 left-3 h-0.5 rounded-full bg-primary"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-              <Destination3DCameraView
-                destination={activeDestination}
-                isSelected={isSelected}
-                onToggleSelect={onToggleSelect}
-                selectedHighlightIds={selectedHighlightIds}
-                onToggleHighlight={onToggleHighlight}
-                isEmbedded={true}
-              />
-            </div>
-          ) : (
-            <>
-              {/* Article Headline & Metadata Header */}
-              <div className="space-y-3 border-b border-border pb-5">
-                <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    {activeDestination.region} • Tỉnh {activeDestination.province}
-                  </span>
-                  <span aria-hidden="true">|</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    {activeDestination.readTimeMinutes} phút đọc chuyên sâu
-                  </span>
-                  <span aria-hidden="true">|</span>
-                  <span>
-                    Tọa độ: {activeDestination.coordinates[0].toFixed(2)}°N,{' '}
-                    {activeDestination.coordinates[1].toFixed(2)}°E
-                  </span>
-                </div>
+        {/* Scrollable Tab Content */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 space-y-6 overflow-y-auto px-5 py-6 sm:px-7"
+        >
+          {activeTab === 'camera-3d' && (
+            <Destination3DCameraView
+              destination={activeDestination}
+              isSelected={isSelected}
+              onToggleSelect={onToggleSelect}
+              selectedHighlightIds={selectedHighlightIds}
+              onToggleHighlight={onToggleHighlight}
+              isEmbedded={true}
+            />
+          )}
 
-                <h2
-                  id="modal-article-title"
-                  className="text-2xl leading-[1.12] tracking-tight text-foreground sm:text-3xl lg:text-4xl"
-                >
-                  {activeDestination.title}
-                </h2>
-
-                <p className="text-base leading-relaxed font-medium text-muted-foreground sm:text-lg">
-                  {activeDestination.standfirst || activeDestination.subtitle}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-                  <div>
-                    Ký sự bởi{' '}
-                    <strong className="font-bold text-foreground">
-                      {activeDestination.author.name}
-                    </strong>{' '}
-                    ({activeDestination.author.role}) • {activeDestination.publishedAt}
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-soft px-3 py-1 font-mono text-[11px] font-semibold text-foreground">
-                    <Sun className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    Mùa đẹp nhất: {activeDestination.bestMonths}
-                  </span>
-                </div>
-              </div>
-
-              {/* Photojournalism Hero & Gallery Switcher */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              {/* Photo Showcase & Thumbnails */}
               <div className="space-y-2.5">
-                <figure className="relative m-0 overflow-hidden rounded-2xl border border-border bg-muted">
-                  <div className="relative aspect-[16/9] w-full">
-                    <img
-                      src={currentImage}
-                      alt={activeDestination.title}
-                      onError={() => handleMarkBroken(rawCurrentImage)}
-                      className="h-full w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('camera-3d')}
-                      className="absolute top-3.5 right-3.5 inline-flex items-center gap-1.5 rounded-full border border-primary bg-primary px-3.5 py-1.5 text-xs font-extrabold text-primary-foreground shadow-lg transition-transform hover:scale-105 hover:bg-primary-deep"
-                    >
-                      <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Mở Street View 360° • Nhìn xung quanh</span>
-                    </button>
-                  </div>
-                  <figcaption className="border-t border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
-                    <strong className="font-mono text-[10px] uppercase tracking-wider text-primary">
-                      CHÚ THÍCH ẢNH:{' '}
-                    </strong>
-                    {activeDestination.heroImageCaption}
-                  </figcaption>
-                </figure>
+                <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl bg-muted">
+                  <img
+                    src={currentImage}
+                    alt={shortName}
+                    onError={() => handleMarkBroken(rawCurrentImage)}
+                    className="h-full w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('camera-3d')}
+                    className="absolute right-3.5 bottom-3.5 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md transition-colors hover:bg-primary"
+                  >
+                    <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Mở góc nhìn 360°</span>
+                  </button>
+                </div>
 
                 {allImages.length > 1 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <div className="explore-no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
                     {allImages.map((imgUrl, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => setActiveImageIndex(idx)}
-                        className={`relative h-14 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition-all ${
+                        className={`h-14 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
                           activeImageIndex === idx
-                            ? 'border-primary shadow-2xs'
-                            : 'border-transparent opacity-70 hover:opacity-100'
+                            ? 'border-primary'
+                            : 'border-transparent opacity-65 hover:opacity-100'
                         }`}
                       >
                         <img
                           src={brokenImageUrls.has(imgUrl) ? FALLBACK_MODAL_IMG : imgUrl}
-                          alt={`Ảnh góc nhìn ${idx + 1}`}
+                          alt={`Ảnh ${idx + 1}`}
                           onError={() => handleMarkBroken(imgUrl)}
                           className="h-full w-full object-cover"
                         />
@@ -431,14 +388,43 @@ export function DestinationArticleModal({
                 )}
               </div>
 
-              {/* Real AI Audio Narrator Bar inside Article */}
-              <div className="rounded-xl border border-primary/30 bg-accent/55 p-4">
+              {/* 3 Airy Key Fact Tiles */}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl bg-surface-soft p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <Sun className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Mùa đẹp nhất
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-foreground">
+                    {activeDestination.bestMonths}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-soft p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Di chuyển xe khách
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-foreground">
+                    {compactDuration} từ {activeDestination.suggestedOrigin}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-soft p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <Wallet className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Chi phí dự kiến
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-foreground">
+                    {activeDestination.estimatedBudgetFormatted}
+                  </p>
+                </div>
+              </div>
+
+              {/* Compact Audio Narration Strip */}
+              <div className="rounded-2xl border border-primary/20 bg-accent/55 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                     <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-foreground">
-                      BÁO NÓI AI (AI AUDIO MAGAZINE SUMMARY)
-                    </span>
+                    <span>Nghe thuyết minh nhanh</span>
                   </div>
                   <button
                     type="button"
@@ -447,7 +433,7 @@ export function DestinationArticleModal({
                         `${activeDestination.title}. ${activeDestination.aiAudioSummary}`,
                       )
                     }
-                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
                   >
                     {narration.isPlaying ? (
                       <>
@@ -457,276 +443,282 @@ export function DestinationArticleModal({
                           <span />
                           <span />
                         </span>
-                        <span>Đang đọc bài báo... (Dừng)</span>
+                        <span>Dừng</span>
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Nghe tóm tắt bài báo</span>
+                        <Play className="h-3 w-3" aria-hidden="true" />
+                        <span>Phát</span>
                       </>
                     )}
                   </button>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed italic text-foreground">
-                  “{activeDestination.aiAudioSummary}”
+                <p className="mt-2 text-sm leading-relaxed text-foreground/85">
+                  {activeDestination.aiAudioSummary}
                 </p>
                 {(narration.isPlaying || narration.progress > 0) && (
-                  <div className="mt-2.5 space-y-1">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-card">
+                  <div className="mt-2.5 flex items-center gap-3">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-card">
                       <div
                         className="h-full rounded-full bg-primary transition-all duration-200"
                         style={{ width: `${narration.progress}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
-                      <span>
-                        {formatAudioClock(narration.elapsedSeconds)} /{' '}
-                        {formatAudioClock(narration.estimatedDurationSeconds)}
-                      </span>
-                      <span>
-                        {narration.mode === 'speech'
-                          ? 'Giọng đọc tiếng Việt (Web Speech)'
-                          : 'Chế độ đọc thuyết minh tự động'}
-                      </span>
-                    </div>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {formatAudioClock(narration.elapsedSeconds)} /{' '}
+                      {formatAudioClock(narration.estimatedDurationSeconds)}
+                    </span>
                   </div>
                 )}
               </div>
 
-              {/* Editorial Story Body with Drop-Cap & Pull-Quote */}
-              <div className="space-y-4 text-sm leading-[1.8] text-foreground sm:text-base">
-                {activeDestination.storyParagraphs.map((paragraph, index) => (
-                  <React.Fragment key={index}>
-                    <p
-                      className={
-                        index === 0
-                          ? 'first-letter:float-left first-letter:mr-3 first-letter:text-5xl first-letter:leading-none first-letter:font-bold first-letter:text-primary first-letter:[font-family:var(--font-display)]'
-                          : ''
-                      }
-                    >
-                      {paragraph}
-                    </p>
-
-                    {index === 0 && (
-                      <blockquote className="my-5 rounded-r-2xl border-l-4 border-primary bg-surface-soft px-5 py-4 text-base leading-relaxed italic text-foreground sm:text-lg">
-                        {activeDestination.pullQuote}
-                      </blockquote>
-                    )}
-                  </React.Fragment>
+              {/* Spacious Reading Body */}
+              <div className="space-y-4 text-[15px] leading-7 text-foreground/90">
+                <p className="text-base font-medium leading-relaxed text-foreground">
+                  {activeDestination.subtitle}
+                </p>
+                {activeDestination.storyParagraphs.map((paragraph, idx) => (
+                  <p key={idx}>{paragraph}</p>
                 ))}
+                <blockquote className="my-4 rounded-r-2xl border-l-4 border-primary bg-surface-soft px-5 py-3.5 text-sm italic leading-relaxed text-foreground">
+                  {activeDestination.pullQuote}
+                </blockquote>
               </div>
 
-              {/* Interactive Entertainment & Sightseeing Spots Checklist */}
-              <div className="rounded-2xl border border-border-strong bg-card p-5 shadow-2xs">
-                <div className="flex flex-col gap-2 border-b border-border pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                      BẢN ĐỒ TRẢI NGHIỆM & VUI CHƠI GIẢI TRÍ
-                    </span>
-                    <h3 className="text-lg text-foreground sm:text-xl">
-                      Tích Chọn Điểm Vui Chơi Tại {activeDestination.displayLocation}
-                    </h3>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSelectAllHighlights}
-                    className="inline-flex items-center gap-1.5 self-start rounded-lg border border-primary/40 bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground transition-colors hover:bg-primary hover:text-primary-foreground sm:self-center"
-                  >
-                    <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {checkedHighlights.length === activeDestination.highlights.length
-                        ? 'Bỏ chọn tất cả'
-                        : 'Chọn toàn bộ điểm vui chơi'}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {activeDestination.highlights.map((hl) => {
-                    const isChecked = selectedHighlightIds.includes(hl.id);
-                    return (
-                      <button
-                        key={hl.id}
-                        type="button"
-                        onClick={() => onToggleHighlight?.(hl.id, activeDestination.id)}
-                        aria-pressed={isChecked}
-                        className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all ${
-                          isChecked
-                            ? 'border-primary bg-accent/80 shadow-2xs'
-                            : 'border-border bg-surface-soft/60 hover:border-primary/45 hover:bg-card'
-                        }`}
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2">
-                              {isChecked ? (
-                                <CheckSquare
-                                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Square
-                                  className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span className="text-sm font-bold text-foreground">{hl.title}</span>
-                            </div>
-                            <span className="shrink-0 rounded bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-primary">
-                              {hl.estimatedCost}
-                            </span>
-                          </div>
-
-                          <p className="pl-6 text-xs leading-relaxed text-muted-foreground">
-                            {hl.description}
-                          </p>
-                        </div>
-
-                        <div className="mt-3 space-y-1 border-t border-border/80 pt-2 pl-6 font-mono text-[11px] text-muted-foreground">
-                          <div>
-                            {hl.category} • Thời lượng: {hl.duration}
-                          </div>
-                          <div className="font-semibold text-foreground">
-                            Khung giờ vàng: {hl.goldenHour}
-                          </div>
-                          {hl.tip && (
-                            <div className="font-sans text-[11px] text-primary">
-                              Mẹo: {hl.tip}
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {checkedHighlights.length > 0 && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs">
-                    <span className="font-bold text-foreground">
-                      Đã tích chọn {checkedHighlights.length} hoạt động vui chơi tại{' '}
-                      {activeDestination.displayLocation}
-                    </span>
-                    <span className="font-mono font-extrabold text-primary">
-                      Tổng chi phí vé vui chơi ước tính: {formatVndCurrency(checkedActivitiesCost)}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* AI Field Notes & Local Specialties */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-surface-soft p-4">
-                  <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold uppercase tracking-wider text-primary">
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>MẸO BẢN ĐỊA TỪ AI CONCIERGE</span>
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-foreground">
-                    {activeDestination.aiInsight}
-                  </p>
-                  <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-                    Thời tiết: {activeDestination.weatherSummary} • Mật độ: {activeDestination.crowdLevel}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border bg-surface-soft p-4">
-                  <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold uppercase tracking-wider text-primary">
-                    <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>ĐẶC SẢN ĐỊA PHƯƠNG KHÔNG THỂ BỎ LỠ</span>
-                  </div>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {activeDestination.localSpecialties.map((item, idx) => (
-                      <span
-                        key={idx}
-                        className="rounded-full border border-border bg-card px-3 py-1 text-xs font-bold text-foreground"
-                      >
-                        {item}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="mt-2.5 font-mono text-[11px] text-muted-foreground">
-                    Ngân sách sinh hoạt gợi ý: {activeDestination.estimatedBudgetFormatted} (
-                    {activeDestination.budgetLevel})
-                  </p>
-                </div>
-              </div>
-
-              {/* Related Destinations Navigation */}
+              {/* Related Destinations */}
               {onSelectDestination && relatedDestinations.length > 0 && (
-                <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                      ĐỌC TIẾP CÙNG HÀNH TRÌNH
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      Gợi ý theo vùng miền &amp; phong cách
-                    </span>
-                  </div>
+                <div className="border-t border-border/70 pt-5">
+                  <h3 className="mb-3 text-base font-bold text-foreground">
+                    Điểm đến liên quan
+                  </h3>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {relatedDestinations.map((rel) => (
                       <button
                         key={rel.id}
                         type="button"
                         onClick={() => onSelectDestination(rel)}
-                        className="group flex flex-col justify-between rounded-xl border border-border bg-surface-soft p-3 text-left transition-all hover:border-primary hover:bg-accent/50"
+                        className="group flex items-center gap-3 rounded-xl border border-border/80 bg-card p-2.5 text-left transition-colors hover:border-primary/50"
                       >
-                        <div>
-                          <span className="font-mono text-[10px] font-bold uppercase text-primary">
-                            {rel.region} • {rel.busPriceFormatted}
-                          </span>
-                          <p className="mt-1 line-clamp-1 text-sm font-bold text-foreground group-hover:text-primary">
-                            {rel.displayLocation}
+                        <img
+                          src={rel.heroImage}
+                          alt={getShortDestinationName(rel)}
+                          loading="lazy"
+                          className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-foreground group-hover:text-primary">
+                            {getShortDestinationName(rel)}
                           </p>
-                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                            {rel.title}
+                          <p className="text-xs text-muted-foreground">
+                            Từ {rel.busPriceFormatted}
                           </p>
                         </div>
-                        <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-primary">
-                          <span>Đọc chuyên đề</span>
-                          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                        </span>
+                        <ArrowRight
+                          className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                          aria-hidden="true"
+                        />
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {activeTab === 'highlights' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Tích chọn hoạt động yêu thích để thêm vào Sổ tay hành trình.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSelectAllHighlights}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/35 bg-accent px-3.5 text-xs font-bold text-accent-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {checkedHighlights.length === activeDestination.highlights.length
+                      ? 'Bỏ chọn tất cả'
+                      : 'Chọn tất cả'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                {activeDestination.highlights.map((hl) => {
+                  const checked = selectedHighlightIds.includes(hl.id);
+                  return (
+                    <button
+                      key={hl.id}
+                      type="button"
+                      onClick={() => onToggleHighlight?.(hl.id, activeDestination.id)}
+                      aria-pressed={checked}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
+                        checked
+                          ? 'border-primary bg-accent/70 shadow-2xs'
+                          : 'border-border/80 bg-card hover:border-primary/40'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5">
+                            {checked ? (
+                              <CheckSquare
+                                className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Square
+                                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="text-sm font-bold leading-snug text-foreground">
+                              {hl.title}
+                            </span>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-surface-soft px-2.5 py-0.5 font-mono text-xs font-bold text-primary">
+                            {hl.estimatedCost}
+                          </span>
+                        </div>
+                        <p className="mt-2 pl-6 text-xs leading-relaxed text-muted-foreground">
+                          {hl.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-2.5 pl-6 text-[11px] font-medium text-muted-foreground">
+                        <span>{hl.duration}</span>
+                        <span>•</span>
+                        <span>Giờ đẹp: {hl.goldenHour}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {checkedHighlights.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent px-4 py-3 text-xs">
+                  <span className="font-bold text-foreground">
+                    Đã chọn {checkedHighlights.length} trải nghiệm
+                  </span>
+                  <span className="font-mono font-extrabold text-primary">
+                    Ước tính: {formatVndCurrency(checkedActivitiesCost)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'tips' && (
+            <div className="space-y-5">
+              {/* Bus Route & Transport Card */}
+              <div className="rounded-2xl border border-border/80 bg-card p-5">
+                <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Bus className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span>Gợi ý di chuyển bằng xe khách</span>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <span className="text-xs text-muted-foreground">Tuyến phổ biến</span>
+                    <p className="mt-0.5 text-sm font-bold text-foreground">
+                      {activeDestination.suggestedOrigin} → {activeDestination.province}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Loại xe &amp; thời gian</span>
+                    <p className="mt-0.5 text-sm font-bold text-foreground">
+                      {activeDestination.recommendedBusType} ({compactDuration})
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Giá vé tham khảo</span>
+                    <p className="mt-0.5 font-mono text-sm font-extrabold text-primary">
+                      Từ {activeDestination.busPriceFormatted}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* AI Tip + Ask Chatbot */}
+              <div className="rounded-2xl border border-primary/25 bg-accent/55 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
+                    <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Mẹo bản địa
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openAiChatbot({
+                        origin: activeDestination.suggestedOrigin,
+                        destination: activeDestination.province,
+                        prompt: `Tư vấn lịch trình chi tiết và đặt vé xe đi ${shortName} (${activeDestination.province})`,
+                      })
+                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-deep"
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hỏi Trợ lý AI</span>
+                  </button>
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">
+                  {activeDestination.aiInsight}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Thời tiết: {activeDestination.weatherSummary} • Mật độ khách:{' '}
+                  {activeDestination.crowdLevel}
+                </p>
+              </div>
+
+              {/* Local Specialties */}
+              <div className="rounded-2xl border border-border/80 bg-card p-5">
+                <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Utensils className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span>Đặc sản nên thử</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {activeDestination.localSpecialties.map((item, idx) => (
+                    <span
+                      key={idx}
+                      className="rounded-full bg-surface-soft px-3.5 py-1.5 text-xs font-semibold text-foreground"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Sticky Bottom Conversion Footer */}
-        <div className="flex flex-col gap-3 border-t border-border-strong bg-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-          <div className="flex items-center gap-2.5 text-xs">
-            <Bus className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            <div>
-              <p className="font-bold text-foreground">
-                Tuyến gợi ý: {activeDestination.suggestedOrigin} → {activeDestination.province} (
-                {activeDestination.busDurationLabel})
-              </p>
-              <p className="text-muted-foreground">
-                {activeDestination.recommendedBusType} • Giá vé chỉ từ{' '}
-                <strong className="font-mono text-primary">
-                  {activeDestination.busPriceFormatted}
-                </strong>
-              </p>
-            </div>
+        {/* Clean Sticky Conversion Footer */}
+        <div className="flex flex-col gap-3 border-t border-border/80 bg-card px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="font-semibold text-foreground">
+              {activeDestination.suggestedOrigin} → {activeDestination.province}
+            </span>
+            <span className="text-muted-foreground">•</span>
+            <span className="font-mono font-extrabold text-primary">
+              Từ {activeDestination.busPriceFormatted}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Link
               href={travelUrl}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface-soft px-4 py-2 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-surface-soft px-4 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-accent sm:flex-initial"
             >
               <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Mở trên Bản đồ lịch trình</span>
+              <span>Bản đồ</span>
             </Link>
 
             <Link
               href={searchUrl}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-5 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary-deep sm:flex-initial"
             >
               <Ticket className="h-4 w-4" aria-hidden="true" />
-              <span>Tìm chuyến xe đến {activeDestination.province}</span>
+              <span>Đặt vé xe</span>
             </Link>
           </div>
         </div>

@@ -5,6 +5,11 @@ import {
   matchDestinationsByAiPromptOrVibe,
 } from '@/lib/data/explore-destinations';
 import {
+  formatCompactDuration,
+  getConciseTagline,
+  getShortDestinationName,
+} from '../EditorialArticleCard';
+import {
   buildArticleShareUrl,
   buildExploreSearchUrl,
   buildExploreTravelUrl,
@@ -66,5 +71,18 @@ describe('Explore helpers & URL builders', () => {
     expect(formatAudioClock(0)).toBe('00:00');
     expect(formatAudioClock(75)).toBe('01:15');
     expect(formatAudioClock(-5)).toBe('00:00');
+  });
+
+  it('extracts concise visual-first card name, tagline and duration for all destinations', () => {
+    for (const dest of EXPLORE_DESTINATIONS) {
+      const shortName = getShortDestinationName(dest);
+      const tagline = getConciseTagline(dest);
+      const duration = formatCompactDuration(dest);
+
+      expect(shortName.length).toBeGreaterThan(0);
+      expect(shortName).not.toContain('•');
+      expect(tagline.length).toBeGreaterThan(0);
+      expect(duration).toContain('giờ');
+    }
   });
 });

@@ -60,14 +60,57 @@ export function getDestination3DCameraAngles(
 }
 
 /**
- * Tạo URL nhúng Google Street View 360° tương tác (kiểu OpenGuessr / WorldGuessr)
- * Hỗ trợ kéo xoay 360°, phóng to/thu nhỏ và di chuyển từng bước dọc tuyến đường thực tế không cần API key trả phí.
+ * Tính góc phương vị la bàn (0° – 359°, thuận chiều kim đồng hồ từ hướng Bắc)
+ * từ tọa độ đứng camera `from` tới tọa độ công trình/danh thắng `to` theo chuẩn cầu WGS84.
+ */
+export function computeCompassBearing(
+  from: [number, number],
+  to: [number, number],
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const toDeg = (rad: number) => (rad * 180) / Math.PI;
+  const lat1 = toRad(from[0]);
+  const lat2 = toRad(to[0]);
+  const dLng = toRad(to[1] - from[1]);
+
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  const bearing = (toDeg(Math.atan2(y, x)) + 360) % 360;
+  return Math.round(bearing);
+}
+
+/**
+ * Chuẩn hóa hướng nhìn Street View 360° từ dữ liệu góc cam hoặc tự tính theo tọa độ đích.
+ */
+export function resolveStreetViewHeading(vantage: Camera3DVantagePoint): number {
+  if (typeof vantage.streetViewHeading === 'number') {
+    return Math.round(((vantage.streetViewHeading % 360) + 360) % 360);
+  }
+  if (vantage.targetCoordinates) {
+    return computeCompassBearing(
+      vantage.streetViewLatLng ?? vantage.coordinates,
+      vantage.targetCoordinates,
+    );
+  }
+  return Math.round((((vantage.bearing ?? 0) % 360) + 360) % 360);
+}
+
+/**
+ * Tạo URL nhúng Google Street View 360° tương tác.
+ * Lưu ý quan trọng: tham số `cbp=12,heading,,zoom,cbpPitch` đảo dấu pitch so với chuẩn Google Maps API:
+ *   - `streetViewPitch > 0` (ngước nhìn lên đỉnh tháp/cầu/núi) => `cbpPitch = -streetViewPitch`
+ *   - `streetViewPitch < 0` (nhìn xuống vịnh/thung lũng từ trên cao) => `cbpPitch = -streetViewPitch`
  */
 export function buildGoogleStreetViewEmbedUrl(vantage: Camera3DVantagePoint): string {
   const [lat, lng] = vantage.streetViewLatLng ?? vantage.coordinates;
-  const heading = Math.round(((vantage.streetViewHeading ?? vantage.bearing ?? 0) % 360 + 360) % 360);
-  const pitch = Math.round(vantage.streetViewPitch ?? 5);
-  return `https://maps.google.com/maps?q=&layer=c&cbll=${lat},${lng}&cbp=11,${heading},0,0,${pitch}&hl=vi&output=svembed`;
+  const heading = resolveStreetViewHeading(vantage);
+  const desiredPitch = Math.max(-35, Math.min(35, Math.round(vantage.streetViewPitch ?? 0)));
+  const cbpPitch = desiredPitch === 0 ? 0 : -desiredPitch;
+  const fov = vantage.streetViewFov ?? 85;
+  const zoomLevel = fov <= 72 ? 1 : 0;
+  return `https://maps.google.com/maps?q=&layer=c&cbll=${lat},${lng}&cbp=12,${heading},,${zoomLevel},${cbpPitch}&hl=vi&output=svembed`;
 }
 
 /**
@@ -75,9 +118,10 @@ export function buildGoogleStreetViewEmbedUrl(vantage: Camera3DVantagePoint): st
  */
 export function buildGoogleStreetViewExternalUrl(vantage: Camera3DVantagePoint): string {
   const [lat, lng] = vantage.streetViewLatLng ?? vantage.coordinates;
-  const heading = Math.round(((vantage.streetViewHeading ?? vantage.bearing ?? 0) % 360 + 360) % 360);
-  const pitch = Math.round(vantage.streetViewPitch ?? 5);
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}&heading=${heading}&pitch=${pitch}`;
+  const heading = resolveStreetViewHeading(vantage);
+  const pitch = Math.max(-35, Math.min(35, Math.round(vantage.streetViewPitch ?? 0)));
+  const fov = Math.max(60, Math.min(100, Math.round(vantage.streetViewFov ?? 85)));
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}&heading=${heading}&pitch=${pitch}&fov=${fov}`;
 }
 
 export function buildSearchRouteUrl(
